@@ -1147,7 +1147,7 @@ local function buildLobby(root)
 		deco(box(L, Vector3.new(0.15, H - LAMP_Y, 0.15), at(x, (H + LAMP_Y) / 2, 2), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
 		local shade = deco(cyl(L, 0.8, 1.4, at(x, LAMP_Y - 0.4, 2), Color3.fromRGB(40, 60, 45), Enum.Material.Metal))
 		local bulb = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = at(x, LAMP_Y - 1, 2), Color = C.warm, Material = Enum.Material.Neon }, L))
-		light(bulb, 40, 1.2, C.warm)
+		light(bulb, 48, 2.2, C.warm)
 		local _ = shade
 	end
 	local _stove = box(L, Vector3.new(4, 5, 4), at(30, 3.5, 17), Color3.fromRGB(36, 36, 38), Enum.Material.Metal, "Stove")
@@ -1421,7 +1421,7 @@ local function buildLobby(root)
 	deco(box(L, Vector3.new(1.5, 0.05, 1), SF * CFrame.new(0 - 1.5, 4.98, 0 - 0.3) * CFrame.Angles(0, 0.2, 0), C.paper, Enum.Material.SmoothPlastic))
 	local lampBase = deco(cyl(L, 0.15, 0.4, SF * CFrame.new(0 - 3, 4.83, 0 - 0.1), Color3.fromRGB(150, 120, 60), Enum.Material.Metal))
 	local lampGlass = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.7, 0.9, 0.7), CFrame = SF * CFrame.new(0 - 3, 5.4, 0 - 0.1), Color = Color3.fromRGB(255, 200, 120), Material = Enum.Material.Neon, Transparency = 0.2 }, L))
-	light(lampGlass, 14, 1, Color3.fromRGB(255, 190, 110))
+	light(lampGlass, 20, 1.5, Color3.fromRGB(255, 190, 110))
 	local _2 = lampBase
 	deco(cyl(L, 0.9, 0.45, SF * CFrame.new(0 + 1.5, 5.2, 0 - 0.2), Color3.fromRGB(170, 200, 200), Enum.Material.Glass)).Transparency = 0.5
 	for k = 0, 4 do
@@ -1581,7 +1581,7 @@ local function buildLobby(root)
 		deco(cyl(L, 1, 0.15, at(x, 4.1, 18), Color3.fromRGB(150, 120, 60), Enum.Material.Metal))
 		local shade = deco(cyl(L, 1, 0.6, at(x, 5, 18), Color3.fromRGB(230, 200, 150), Enum.Material.Fabric))
 		shade.Transparency = 0.15
-		light(shade, 10, 0.7, C.warm)
+		light(shade, 14, 1.1, C.warm)
 	end
 	-- framed pictures and a deer-free trophy: an old ranger badge in a frame
 	for k, pos in ipairs({ at(-12, 10.5, D / 2 - 0.65), at(-6, 10.5, D / 2 - 0.65), at(28, 9.5, D / 2 - 0.65) }) do
@@ -1726,6 +1726,53 @@ local function buildLobby(root)
 	spawn.Neutral = true
 	spawn.Duration = 0
 	spawn.Parent = L
+	-- ===== v0.8: освещение лобби — зал и площадь были слишком тёмными =====
+	-- У всех ламп выключены тени (дешево для мобильных). Потолочные панели —
+	-- между балками, люстра над ковром, бра на пилястрах и стене, фонари у двери,
+	-- две столбовые лампы на площади по бокам от точки спавна.
+	local WARM_PANEL = Color3.fromRGB(255, 242, 214)
+	local function ceilingPanel(x, z)
+		box(L, Vector3.new(3.4, 0.5, 1.6), at(x, 20.2, z), Color3.fromRGB(58, 60, 58), Enum.Material.Metal, "LampHousing")
+		local panel = deco(box(L, Vector3.new(3, 0.25, 1.2), at(x, 19.9, z), WARM_PANEL, Enum.Material.Neon, "LampPanel"))
+		light(panel, 38, 2.3, WARM_PANEL)
+	end
+	for _, x in ipairs({ -27, -9, 9, 27 }) do
+		ceilingPanel(x, -11.5)
+		ceilingPanel(x, 11.5)
+	end
+	local chandelier = deco(box(L, Vector3.new(2.2, 0.4, 8), at(0, 18.6, -6), WARM_PANEL, Enum.Material.Neon, "Chandelier"))
+	light(chandelier, 44, 2, Color3.fromRGB(255, 236, 200))
+	-- бра: северная стена по пилястрам (между окнами), южная — вдали от двери
+	local function sconce(x, z)
+		local shade = deco(box(L, Vector3.new(1.6, 0.7, 0.5), at(x, 9, z), Color3.fromRGB(255, 226, 170), Enum.Material.Neon, "Sconce"))
+		light(shade, 18, 1.3, Color3.fromRGB(255, 220, 160))
+	end
+	for _, x in ipairs({ -32, -16, 16, 32 }) do
+		sconce(x, -D / 2 + 0.9)
+	end
+	for _, x in ipairs({ -30, -16, -2, 12 }) do
+		sconce(x, D / 2 - 0.9)
+	end
+	-- фонари на фасаде по бокам от стеклянных дверей (не пересекаются с ними)
+	for _, sx in ipairs({ -6.5, 6.5 }) do
+		local lantern = deco(box(L, Vector3.new(0.7, 1.1, 0.7), at(DX + sx, 9.5, D / 2 + 1.8), Color3.fromRGB(255, 228, 175), Enum.Material.Neon, "DoorLantern"))
+		light(lantern, 24, 1.7, Color3.fromRGB(255, 215, 150))
+	end
+	-- подсветка фасада (на стене, вне проёма двери и вывески)
+	for _, wx in ipairs({ -24, -8, 30 }) do
+		local wash = deco(box(L, Vector3.new(1.2, 0.5, 0.5), at(wx, 10.5, D / 2 + 1.8), Color3.fromRGB(255, 235, 190), Enum.Material.Neon, "FacadeWash"))
+		light(wash, 26, 1.5, Color3.fromRGB(255, 226, 175))
+	end
+	-- две столбовые лампы на площади по бокам от точки спавна (x=20)
+	for _, lx in ipairs({ 6, 34 }) do
+		local base = CFrame.new(O + Vector3.new(lx, 0, 30.5))
+		box(L, Vector3.new(0.5, 13, 0.5), base * CFrame.new(0, 6.5, 0), Color3.fromRGB(38, 40, 42), Enum.Material.Metal, "PlazaLampPost")
+		local head = deco(box(L, Vector3.new(2, 0.5, 1.2), base * CFrame.new(0, 13.2, 0), Color3.fromRGB(255, 226, 170), Enum.Material.Neon, "PlazaLampHead"))
+		local sp = light(head, 44, 2.5, Color3.fromRGB(255, 224, 175), "SpotLight")
+		sp.Face = Enum.NormalId.Bottom
+		sp.Angle = 115
+	end
+
 	return {
 		model = L,
 		spawnCF = CFrame.lookAt(spawnPos + Vector3.new(0, 3, 0), spawnPos + Vector3.new(0, 3, 30)),
