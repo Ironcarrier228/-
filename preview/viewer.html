@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Чёрный Бор — предпросмотр геометрии</title>
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e12; }
+	#app { position: fixed; inset: 0; }
+	#hud {
+		position: fixed; left: 12px; top: 12px; z-index: 10;
+		font: 12px/1.5 system-ui, sans-serif; color: #cfd6dd;
+		background: rgba(10, 13, 17, 0.78); border: 1px solid #2a3138;
+		border-radius: 8px; padding: 10px 12px; max-width: 340px;
+	}
+	#hud h1 { font-size: 13px; margin: 0 0 6px; color: #e8b34b; font-weight: 600; }
+	#hud .dim { color: #8b949c; }
+	#hud button {
+		margin: 6px 6px 0 0; font: 12px system-ui, sans-serif; color: #cfd6dd;
+		background: #1b2129; border: 1px solid #39424b; border-radius: 6px;
+		padding: 4px 10px; cursor: pointer;
+	}
+	#hud button.on { background: #3a2f18; border-color: #e8b34b; color: #f4d489; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud">
+	<h1 id="title">Предпросмотр геометрии</h1>
+	<div class="dim" id="stats">загрузка…</div>
+	<div class="dim">ЛКМ — вращение · колесо — зум · ПКМ — панорама</div>
+	<div>
+		<button id="btnWire">каркас</button>
+		<button id="btnGrid">сетка</button>
+		<button id="btnDay">день/ночь</button>
+	</div>
+</div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const params = new URLSearchParams(location.search);
+const SCENE = params.get('scene') || 'lobby';
+const FILE = SCENE === 'lobby' ? 'lobby.json' : SCENE + '.json';
+
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = false;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const NIGHT = new THREE.Color(0x0b0e12);
+const DAY = new THREE.Color(0x8fa3b0);
+scene.background = NIGHT.clone();
+scene.fog = new THREE.Fog(NIGHT.clone(), 70, 320);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const ambient = new THREE.AmbientLight(0x8899aa, 0.25);
+const hemi = new THREE.HemisphereLight(0x30363d, 0x0c0e10, 0.35);
+const moon = new THREE.DirectionalLight(0x9fb4d0, 0.35);
+moon.position.set(-80, 120, -60);
+scene.add(ambient, hemi, moon);
+
+const grid = new THREE.GridHelper(400, 80, 0x2a3138, 0x1a2026);
+grid.visible = false;
+scene.add(grid);
+
+const MAT_PARAMS = {
+	Wood: { roughness: 0.85 }, WoodPlanks: { roughness: 0.85 },
+	Metal: { roughness: 0.45, metalness: 0.7 },
+	Concrete: { roughness: 0.95 }, Slate: { roughness: 0.95 }, Stone: { roughness: 0.95 },
+	Grass: { roughness: 1 }, Dirt: { roughness: 1 }, Mud: { roughness: 1 },
+	Fabric: { roughness: 1 }, Paper: { roughness: 1 },
+	SmoothPlastic: { roughness: 0.6 }, Plastic: { roughness: 0.6 },
+};
+
+const root = new THREE.Group();
+scene.add(root);
+const wireMeshes = [];
+
+function matFor(part) {
+	const color = new THREE.Color(part.c[0] / 255, part.c[1] / 255, part.c[2] / 255);
+	if (part.mat === 'Neon') {
+		return new THREE.MeshStandardMaterial({
+			color, emissive: color, emissiveIntensity: 1.6, roughness: 0.4,
+		});
+	}
+	const base = MAT_PARAMS[part.mat] || { roughness: 0.8 };
+	const m = new THREE.MeshStandardMaterial({
+		color, roughness: base.roughness, metalness: base.metalness || 0,
+	});
+	if (part.mat === 'Glass' || part.t > 0) {
+		m.transparent = true;
+		m.opacity = Math.max(0.04, 1 - part.t);
+		m.depthWrite = part.t < 0.5;
+	}
+	return m;
+}
+
+let partCount = 0, lightCount = 0;
+let wireOn = false, dayOn = false;
+
+fetch(FILE).then(r => r.json()).then(data => {
+	const box = new THREE.BoxGeometry(1, 1, 1);
+	for (const p of data.parts) {
+		partCount++;
+		const mesh = new THREE.Mesh(box, matFor(p));
+		const rot = new THREE.Matrix4();
+		rot.set(
+			p.m[0], p.m[1], p.m[2], 0,
+			p.m[3], p.m[4], p.m[5], 0,
+			p.m[6], p.m[7], p.m[8], 0,
+			0, 0, 0, 1);
+		const scl = new THREE.Matrix4().makeScale(p.s[0], p.s[1], p.s[2]);
+		const pos = new THREE.Matrix4().makeTranslation(p.p[0], p.p[1], p.p[2]);
+		mesh.matrixAutoUpdate = false;
+		mesh.matrix.copy(pos).multiply(rot).multiply(scl);
+		mesh.updateMatrixWorld();
+		root.add(mesh);
+		wireMeshes.push(mesh);
+	}
+	for (const l of data.lights) {
+		const light = new THREE.PointLight(
+			new THREE.Color(l.c[0] / 255, l.c[1] / 255, l.c[2] / 255),
+			l.bright * 260, l.range * 2.2, 1.8);
+		light.position.set(l.p[0], l.p[1], l.p[2]);
+		root.add(light);
+		lightCount++;
+	}
+	// камера по габаритам
+	const bounds = new THREE.Box3();
+	for (const p of data.parts) {
+		bounds.expandByPoint(new THREE.Vector3(...p.p));
+		const r = Math.max(p.s[0], p.s[1], p.s[2]) / 2 + 4;
+		bounds.expandByPoint(new THREE.Vector3(p.p[0] - r, p.p[1] - r, p.p[2] - r));
+		bounds.expandByPoint(new THREE.Vector3(p.p[0] + r, p.p[1] + r, p.p[2] + r));
+	}
+	const center = bounds.getCenter(new THREE.Vector3());
+	const size = bounds.getSize(new THREE.Vector3()).length();
+	controls.target.copy(center).add(new THREE.Vector3(0, size * 0.04, 0));
+	camera.position.copy(center).add(new THREE.Vector3(size * 0.42, size * 0.3, -size * 0.52));
+	controls.update();
+	document.getElementById('stats').textContent =
+		`деталей: ${partCount} · источников света: ${lightCount} · ${FILE}`;
+	document.getElementById('title').textContent =
+		SCENE === 'lobby' ? 'Лобби — дом станции (Lobby.luau)' : 'Сцена: ' + SCENE;
+}).catch(e => {
+	document.getElementById('stats').textContent = 'ошибка загрузки: ' + e;
+});
+
+document.getElementById('btnWire').onclick = (ev) => {
+	wireOn = !wireOn;
+	ev.target.classList.toggle('on', wireOn);
+	for (const m of wireMeshes) m.material.wireframe = wireOn;
+};
+document.getElementById('btnGrid').onclick = (ev) => {
+	grid.visible = !grid.visible;
+	ev.target.classList.toggle('on', grid.visible);
+};
+document.getElementById('btnDay').onclick = () => {
+	dayOn = !dayOn;
+	const bg = dayOn ? DAY : NIGHT;
+	scene.background = bg.clone();
+	scene.fog.color = bg.clone();
+	ambient.intensity = dayOn ? 0.9 : 0.25;
+	hemi.intensity = dayOn ? 0.7 : 0.35;
+	moon.intensity = dayOn ? 0.9 : 0.35;
+};
+
+addEventListener('resize', () => {
+	camera.aspect = innerWidth / innerHeight;
+	camera.updateProjectionMatrix();
+	renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+	controls.update();
+	renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

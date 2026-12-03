@@ -189,9 +189,15 @@ function Props.Table(parent, position, w, d, h, color)
 end
 
 function Props.Crate(parent, position, size, color)
+	-- size может быть числом (куб) или Vector3: нормализуем, иначе
+	-- Vector3.new(0, <Vector3>, 0) упадёт в рантайме
+	local s = size or Vector3.new(2.4, 2.4, 2.4)
+	if type(s) == "number" then
+		s = Vector3.new(s, s, s)
+	end
 	return Props.Part(parent, {
-		Position = position + Vector3.new(0, (size or 2.4) / 2, 0),
-		Size = size or Vector3.new(2.4, 2.4, 2.4),
+		Position = position + Vector3.new(0, s.Y / 2, 0),
+		Size = s,
 		Color = color or Props.Palette.Wood,
 		Material = "WoodPlanks",
 		Name = "Crate",

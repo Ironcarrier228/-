@@ -105,6 +105,26 @@ src/client/
   событий (отключается), Shift Lock через MouseBehavior.LockCenter.
 - Фонарь: PointLight на персонаже, мигание при низком заряде, плавно гаснет.
 
+## Предпросмотр геометрии без Studio (`preview/`)
+
+Чтобы увидеть локацию, не открывая Roblox Studio:
+
+1. `python3 preview/build_preview.py` — прогоняет **реальный** код сборки
+   (`Props` + `Lobby`) через Luau-харнес с заглушками Roblox API
+   (`Vector3`/`CFrame`/`Instance`/`Enum`/`Random`) и выгружает всю созданную
+   геометрию в `preview/lobby.json`: позиции, размеры, матрицы поворота,
+   цвета, прозрачность, материалы и источники света.
+2. Раздать каталог `preview/` (например
+   `python3 -m http.server 8014 --directory preview`) и открыть `viewer.html`:
+   орбита/зум/панорама, переключатели каркаса, сетки и день/ночь.
+
+Требует собранный Luau CLI (`LUAU_CLI`, по умолчанию `/tmp/luau-src/build/luau`,
+цель `Luau.Repl.CLI`). Каталог `preview/gen/` (промежуточный харнес) — в gitignore.
+
+Польза уже подтвердилась: харнес поймал реальный рантайм-баг — `Props.Crate`
+с `Vector3`-размером считал `Vector3.new(0, <Vector3>, 0)` и падал; исправлено
+в `Props.luau` (нормализация числа/вектора).
+
 ## Проверено
 
 - `luau-analyze --mode=nonstrict` по всему `src/` — 0 ошибок/предупреждений
