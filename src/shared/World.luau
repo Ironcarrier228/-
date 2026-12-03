@@ -36,7 +36,7 @@ World.RespawnPoint = Vector3.new(-4, 3, -256)
 
 -- Лобби — отдельная площадка далеко от карты матча.
 World.LobbyOrigin = Vector3.new(0, 0, -950)
-World.LobbySpawn = Vector3.new(0, 3, -946)
+World.LobbySpawn = Vector3.new(0, 5.4, -946)
 
 -- Кандидаты появления монстра: края карты.
 World.MonsterSpawnCandidates = {
