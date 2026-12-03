@@ -2,26 +2,57 @@
 	"name": "black-bor",
 	"tree": {
 		"$className": "DataModel",
+		"Workspace": {
+			"$className": "Workspace",
+			"StreamingEnabled": true
+		},
+		"ReplicatedFirst": {
+			"$className": "ReplicatedFirst",
+			"TitleScreen": {
+				"$className": "LocalScript",
+				"$path": "src/replicated-first/TitleScreen.client.luau"
+			}
+		},
 		"ReplicatedStorage": {
 			"$className": "ReplicatedStorage",
-			"BlackBor": {
-				"$path": "src/shared"
+			"Shared": {
+				"$className": "Folder",
+				"Config": {
+					"$className": "ModuleScript",
+					"$path": "src/shared/Config.luau"
+				},
+				"Audio": {
+					"$className": "ModuleScript",
+					"$path": "src/shared/Audio.luau"
+				}
 			}
 		},
 		"ServerScriptService": {
 			"$className": "ServerScriptService",
-			"BlackBor": {
-				"$path": "src/server"
+			"Main": {
+				"$path": "src/server/Main"
 			}
 		},
 		"StarterPlayer": {
 			"$className": "StarterPlayer",
+			"EnableMouseLockOption": false,
 			"StarterPlayerScripts": {
 				"$className": "StarterPlayerScripts",
-				"BlackBor": {
-					"$path": "src/client"
+				"Client": {
+					"$className": "LocalScript",
+					"$path": "src/client/Client.client.luau"
 				}
 			}
+		},
+		"SoundService": {
+			"$className": "SoundService",
+			"AudioLibrary": {
+				"$className": "Folder"
+			}
+		},
+		"Lighting": {
+			"$className": "Lighting",
+			"Technology": "Future"
 		}
 	}
 }
