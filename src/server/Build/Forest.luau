@@ -58,14 +58,14 @@ function Forest.Populate(parent, rng, treeCount)
 		local z = rng:NextNumber(-half, half)
 		local pos = Vector3.new(x, World.GroundY, z)
 
-		if nearRoute(pos, 7) then
+		if nearRoute(pos, 10) then
 			-- тропа свободна
-		elseif nearLandmark(pos, 26) then
+		elseif nearLandmark(pos, 40) then
 			-- ориентир свободен
 		elseif inSawmillCut(pos) and rng:NextNumber() < 0.7 then
 			-- на лесопилке реже
 		else
-			Props.Tree(parent, pos, rng, 0.85 + rng:NextNumber() * 0.5)
+			Props.Tree(parent, pos, rng, 1.5 + rng:NextNumber() * 0.7)
 			placed += 1
 		end
 	end
@@ -104,12 +104,12 @@ function Forest.BorderWalls(parent, rng)
 	local half = World.HalfSize - 4
 	local step = 9
 	for x = -half, half, step do
-		Props.Tree(parent, Vector3.new(x, 0, -half), rng, 1.3)
-		Props.Tree(parent, Vector3.new(x, 0, half), rng, 1.3)
+		Props.Tree(parent, Vector3.new(x, 0, -half), rng, 1.9)
+		Props.Tree(parent, Vector3.new(x, 0, half), rng, 1.9)
 	end
 	for z = -half + step, half - step, step do
-		Props.Tree(parent, Vector3.new(-half, 0, z), rng, 1.3)
-		Props.Tree(parent, Vector3.new(half, 0, z), rng, 1.3)
+		Props.Tree(parent, Vector3.new(-half, 0, z), rng, 1.9)
+		Props.Tree(parent, Vector3.new(half, 0, z), rng, 1.9)
 	end
 end
 

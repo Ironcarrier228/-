@@ -45,7 +45,7 @@ function Lobby.Build(parent)
 	local hallOrigin = origin + Vector3.new(0, 0, 0)
 	Props.Floor(g, hallOrigin, Vector3.new(40, 0, 26), P.WoodDark, "WoodPlanks")
 	Props.Walls(g, {
-		origin = hallOrigin + Vector3.new(0, 4.5, 0), size = Vector3.new(40, 9, 26),
+		origin = hallOrigin, size = Vector3.new(40, 9, 26),
 		doorSide = "S", doorWidth = 6, doorHeight = 7,
 	}, P.Wood, "WoodPlanks")
 	Props.GableRoof(g, hallOrigin + Vector3.new(0, 9, 0), 42, 28, 4)
@@ -155,7 +155,7 @@ function Lobby.Build(parent)
 		local r = 60 + rng:NextNumber() * 50
 		local pos = origin + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 		if math.abs(pos.X - origin.X) > 26 or math.abs(pos.Z - origin.Z) > 26 then
-			Props.Tree(g, pos, rng, 0.9 + rng:NextNumber() * 0.5)
+			Props.Tree(g, pos, rng, 1.0 + rng:NextNumber() * 0.5)
 		end
 	end
 	-- Редкие огни вдали (мерцают медленно — «что-то в лесу»)
@@ -186,6 +186,28 @@ function Lobby.Build(parent)
 	spawn.CanCollide = false
 	spawn.Transparency = 1
 	spawn.Parent = g
+
+	-- Увеличенный масштаб станции («здания больше»): единый affine-скей
+	-- вокруг LobbyOrigin. SpawnLocation НЕ масштабируется (точка спавна
+	-- остаётся на World.LobbySpawn). Stand/gathering-позиции пересчитываются
+	-- тем же преобразованием, чтобы промпты и место сбора остались на месте.
+	local LOBBY_SCALE = 1.4
+	do
+		for _, d in ipairs(g:GetDescendants()) do
+			if d:IsA("BasePart") and not d:IsA("SpawnLocation") then
+				d.Size = d.Size * LOBBY_SCALE
+				d.Position = origin + (d.Position - origin) * LOBBY_SCALE
+			elseif d:IsA("PointLight") or d:IsA("SpotLight") then
+				d.Range = d.Range * LOBBY_SCALE
+			end
+		end
+		for classId, pos in pairs(result.standPositions) do
+			result.standPositions[classId] = origin + (pos - origin) * LOBBY_SCALE
+		end
+		if result.gatheringPos then
+			result.gatheringPos = origin + (result.gatheringPos - origin) * LOBBY_SCALE
+		end
+	end
 
 	result.model = g
 	result.spawn = spawn

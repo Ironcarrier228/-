@@ -68,16 +68,18 @@ function Props.Group(name, parent)
 end
 
 -- Стена с опциональным дверным проёмом.
--- room: {origin=Vector3 (центр пола), size=Vector3 (w,h,d), thickness, doorSide="N"/"S"/"E"/"W"/nil, doorWidth}
+-- room: {origin=Vector3 (ЦЕНТР ПОЛА), size=Vector3 (w,h,d), thickness, doorSide="N"/"S"/"E"/"W"/nil, doorWidth, doorHeight}
+-- Стены ставятся от уровня пола вверх на h; перемычка над дверью — от doorH до h.
 function Props.Walls(parent, room, wallColor, wallMaterial)
 	local origin = room.origin
 	local size = room.size
 	local t = room.thickness or 0.5
 	local doorSide = room.doorSide
 	local doorW = room.doorWidth or 5
-	local doorH = room.doorHeight or 7
-	local walls = {}
 	local w, h, d = size.X, size.Y, size.Z
+	-- проём не может быть выше стены
+	local doorH = math.min(room.doorHeight or 7, h - 0.4)
+	local walls = {}
 
 	local function wallCFace(side)
 		-- возвращает (позиция, размер) стены для стороны
@@ -95,8 +97,9 @@ function Props.Walls(parent, room, wallColor, wallMaterial)
 	for _, side in ipairs({ "N", "S", "E", "W" }) do
 		local c, s = wallCFace(side)
 		if doorSide == side then
-			-- две части по бокам от проёма + перемычка
+			-- две части по бокам от проёма + перемычка над дверью
 			local isHorizontal = side == "N" or side == "S"
+			local lateral = Vector3.new(c.X - origin.X, 0, c.Z - origin.Z)
 			local span = isHorizontal and s.X or s.Z
 			local sideW = (span - doorW) / 2
 			if sideW > 0.2 then
@@ -121,8 +124,8 @@ function Props.Walls(parent, room, wallColor, wallMaterial)
 					})
 				end
 			end
-			-- перемычка над дверью
-			local lintelPos = c + Vector3.new(0, doorH + (h - doorH) / 2, 0)
+			-- перемычка над дверью: отсчёт от уровня пола (origin), не от центра стены
+			local lintelPos = origin + lateral + Vector3.new(0, doorH + (h - doorH) / 2, 0)
 			local lintelSize = if isHorizontal then Vector3.new(doorW, h - doorH, s.Z) else Vector3.new(s.X, h - doorH, doorW)
 			walls[#walls + 1] = Props.Part(parent, {
 				Position = lintelPos, Size = lintelSize,
@@ -332,7 +335,7 @@ function Props.Tree(parent, position, rng, scaleMul)
 end
 
 function Props.Bush(parent, position, rng)
-	local s = 1.2 + rng:NextNumber() * 1.2
+	local s = 1.6 + rng:NextNumber() * 1.6
 	return Props.Part(parent, {
 		Position = position + Vector3.new(0, s / 2.4, 0),
 		Size = Vector3.new(s * 1.4, s, s * 1.4),
@@ -343,7 +346,7 @@ function Props.Bush(parent, position, rng)
 end
 
 function Props.Rock(parent, position, rng)
-	local s = 1 + rng:NextNumber() * 2.2
+	local s = 1.3 + rng:NextNumber() * 2.8
 	return Props.Part(parent, {
 		Position = position + Vector3.new(0, s / 3, 0),
 		Size = Vector3.new(s * 1.3, s * 0.7, s),
@@ -359,15 +362,15 @@ end
 function Props.FallenTree(parent, position, yaw)
 	local g = Props.Group("FallenTree", parent)
 	Props.Part(g, {
-		CFrame = CFrame.new(position + Vector3.new(0, 1.1, 0)) * CFrame.Angles(0, yaw, math.rad(4)),
-		Size = Vector3.new(1.6, 1.6, 16),
+		CFrame = CFrame.new(position + Vector3.new(0, 1.3, 0)) * CFrame.Angles(0, yaw, math.rad(4)),
+		Size = Vector3.new(2, 2, 19),
 		Color = Props.Palette.Bark,
 		Material = "Wood",
 		Name = "Trunk",
 	})
 	Props.Part(g, {
-		CFrame = CFrame.new(position + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, yaw + 0.7, 0),
-		Size = Vector3.new(0.5, 0.5, 6),
+		CFrame = CFrame.new(position + Vector3.new(0, 1.9, 0)) * CFrame.Angles(0, yaw + 0.7, 0),
+		Size = Vector3.new(0.6, 0.6, 7.5),
 		Color = Props.Palette.PineDark,
 		Name = "Branch",
 		CanCollide = false,

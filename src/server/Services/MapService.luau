@@ -70,7 +70,7 @@ function MapService.BuildWorld()
 	-- Лес (детерминированный сид: карта одинакова между матчами,
 	-- а рандомизируется СОДЕРЖИМОЕ: лут, события, блокеры троп).
 	local envRng = Random.new(ENVIRONMENT_SEED)
-	Forest.Populate(mapFolder, envRng, 420)
+	Forest.Populate(mapFolder, envRng, 360)
 	Forest.BorderWalls(mapFolder, envRng)
 
 	-- Ориентиры

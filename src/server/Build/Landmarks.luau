@@ -33,20 +33,20 @@ local function buildEntrance(parent, rng, world)
 	local booth = Props.Group("GuardBooth", g)
 	booth.PrimaryPart = nil
 	local boothPos = base + Vector3.new(-9, 0, -2)
-	Props.Floor(booth, boothPos, Vector3.new(6, 0, 6), P.WoodDark, "WoodPlanks")
-	Props.Walls(booth, { origin = boothPos + Vector3.new(0, 2, 0), size = Vector3.new(6, 4, 6), doorSide = "S" }, P.Wood, "WoodPlanks")
-	Props.GableRoof(booth, boothPos + Vector3.new(0, 4, 0), 6.6, 6.6, 1.6)
+	Props.Floor(booth, boothPos, Vector3.new(8.4, 0, 8.4), P.WoodDark, "WoodPlanks")
+	Props.Walls(booth, { origin = boothPos, size = Vector3.new(8.4, 5.6, 8.4), doorSide = "S", doorWidth = 3.6, doorHeight = 4.2 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(booth, boothPos + Vector3.new(0, 5.6, 0), 9.2, 9.2, 2.1)
 	-- окно будки (север) — для событий
 	local boothWindow = Props.Part(booth, {
-		Position = boothPos + Vector3.new(0, 2.4, 3.05), Size = Vector3.new(2.4, 1.4, 0.15),
+		Position = boothPos + Vector3.new(0, 3.3, 4.25), Size = Vector3.new(3.4, 1.9, 0.15),
 		Color = P.Glass, Material = "Glass", Transparency = 0.5, Name = "BoothWindow", CanCollide = false,
 	})
 	world.windows = world.windows or {}
 	world.windows.booth = boothWindow
 	-- стойка внутри (точка лута)
-	Props.Table(booth, boothPos + Vector3.new(0, 0, 1.6), 4, 1.2, 1.1)
-	spot(world, "entrance.booth", boothPos + Vector3.new(0, 0, 1.6))
-	Props.Lantern(booth, boothPos + Vector3.new(2.2, 3.2, -2.2), Color3.fromRGB(255, 205, 140), 16, 0.6)
+	Props.Table(booth, boothPos + Vector3.new(0, 0, 2.4), 5.5, 1.6, 1.2)
+	spot(world, "entrance.booth", boothPos + Vector3.new(0, 0, 2.4))
+	Props.Lantern(booth, boothPos + Vector3.new(3, 4.5, -3), Color3.fromRGB(255, 205, 140), 22, 0.7)
 
 	-- Шлагбаум
 	local barrierPos = base + Vector3.new(2, 0, 4)
@@ -74,7 +74,7 @@ local function buildEntrance(parent, rng, world)
 	})
 	-- колёса
 	for _, ox in ipairs({ -1.5, 1.5 }) do
-		for _, oz in ipairs({ -2, 2 }) do
+		for _, oz in ipairs({ -2.8, 2.8 }) do
 			Props.Part(carModel, {
 				CFrame = bodyCF * CFrame.new(ox, -0.75, oz) * CFrame.Angles(0, 0, math.rad(90)),
 				Size = Vector3.new(1.1, 0.5, 1.1), Color = Color3.fromRGB(28, 28, 30), Name = "Wheel",
@@ -212,23 +212,23 @@ local function buildStation(parent, rng, world)
 	local g = Props.Group("Station", parent)
 	local base = World.Landmarks.station.pos
 
-	-- Главный дом 26x18
+	-- Главный дом 36x25 (увеличенный масштаб)
 	local houseOrigin = base + Vector3.new(0, 0, 0)
-	Props.Floor(g, houseOrigin, Vector3.new(26, 0, 18), P.WoodDark, "WoodPlanks")
+	Props.Floor(g, houseOrigin, Vector3.new(36, 0, 25), P.WoodDark, "WoodPlanks")
 	Props.Walls(g, {
-		origin = houseOrigin + Vector3.new(0, 4, 0), size = Vector3.new(26, 8, 18),
-		doorSide = "S", doorWidth = 5,
+		origin = houseOrigin, size = Vector3.new(36, 11, 25),
+		doorSide = "S", doorWidth = 6,
 	}, P.Wood, "WoodPlanks")
-	Props.GableRoof(g, houseOrigin + Vector3.new(0, 8, 0), 27, 19, 3.4)
+	Props.GableRoof(g, houseOrigin + Vector3.new(0, 11, 0), 37, 26, 4.6)
 
 	-- Внутренние перегородки: кухня (запад) | холл | архив (восток), с дверными проёмами
 	for _, px in ipairs({ -5, 6 }) do
 		Props.Part(g, {
-			Position = houseOrigin + Vector3.new(px, 4, -5.4), Size = Vector3.new(0.4, 8, 7.2),
+			Position = houseOrigin + Vector3.new(px, 5.5, -6.9), Size = Vector3.new(0.4, 11, 9.8),
 			Color = P.WoodDark, Material = "Wood", Name = "Partition",
 		})
 		Props.Part(g, {
-			Position = houseOrigin + Vector3.new(px, 4, 5.4), Size = Vector3.new(0.4, 8, 7.2),
+			Position = houseOrigin + Vector3.new(px, 5.5, 6.9), Size = Vector3.new(0.4, 11, 9.8),
 			Color = P.WoodDark, Material = "Wood", Name = "Partition",
 		})
 	end
@@ -267,18 +267,18 @@ local function buildStation(parent, rng, world)
 
 	-- Окна дома (север) — для события «свет в пустом доме»
 	local stationWindow = Props.Part(g, {
-		Position = houseOrigin + Vector3.new(0, 4.6, -9.05), Size = Vector3.new(3.2, 1.8, 0.15),
+		Position = houseOrigin + Vector3.new(0, 6.8, -12.55), Size = Vector3.new(4.4, 2.6, 0.15),
 		Color = P.Glass, Material = "Glass", Transparency = 0.45, Name = "StationWindow", CanCollide = false,
 	})
 	world.windows.station = stationWindow
 
 	-- Пристройка генератора (восток)
-	local genOrigin = base + Vector3.new(19, 0, -6)
-	Props.Floor(g, genOrigin, Vector3.new(9, 0, 7), P.Concrete, "Concrete")
+	local genOrigin = base + Vector3.new(27, 0, -8)
+	Props.Floor(g, genOrigin, Vector3.new(12.6, 0, 9.8), P.Concrete, "Concrete")
 	Props.Walls(g, {
-		origin = genOrigin + Vector3.new(0, 2.6, 0), size = Vector3.new(9, 5.2, 7), doorSide = "W", doorWidth = 3.4,
+		origin = genOrigin, size = Vector3.new(12.6, 7.3, 9.8), doorSide = "W", doorWidth = 4.4,
 	}, P.Concrete, "Concrete")
-	Props.GableRoof(g, genOrigin + Vector3.new(0, 5.2, 0), 9.6, 7.6, 1.8, P.MetalDark)
+	Props.GableRoof(g, genOrigin + Vector3.new(0, 7.3, 0), 13.4, 10.6, 2.5, P.MetalDark)
 	local generator = Props.Part(g, {
 		Position = genOrigin + Vector3.new(0, 1, 0), Size = Vector3.new(3, 2, 1.8),
 		Color = P.Metal, Material = "CorrodedMetal", Name = "Generator",
@@ -287,69 +287,69 @@ local function buildStation(parent, rng, world)
 	-- лампа генераторной (зажигается при powerOn)
 	local genLight = Instance.new("PointLight")
 	genLight.Color = Color3.fromRGB(255, 240, 200)
-	genLight.Range = 14
+	genLight.Range = 18
 	genLight.Brightness = 0
 	genLight.Shadows = false
 	genLight.Parent = generator
 	world.interact.generatorLight = genLight
 
 	-- Фонари на крыльце
-	Props.Lantern(g, houseOrigin + Vector3.new(-3, 3.6, -9.6), Color3.fromRGB(255, 205, 140), 18, 0.65)
-	Props.Lantern(g, houseOrigin + Vector3.new(3, 3.6, -9.6), Color3.fromRGB(255, 205, 140), 18, 0.65)
+	Props.Lantern(g, houseOrigin + Vector3.new(-4.5, 5.2, -13.2), Color3.fromRGB(255, 205, 140), 22, 0.65)
+	Props.Lantern(g, houseOrigin + Vector3.new(4.5, 5.2, -13.2), Color3.fromRGB(255, 205, 140), 22, 0.65)
 
 	-- Механизм станции для концовки «Один остаётся» (в генераторной, у стены)
-	world.interact.mechanism = { pos = genOrigin + Vector3.new(-3, 1.2, -2) }
+	world.interact.mechanism = { pos = genOrigin + Vector3.new(-4, 1.4, -2.6) }
 	local mechPart = Props.Part(g, {
-		Position = genOrigin + Vector3.new(-3, 1.2, -2.4), Size = Vector3.new(1.4, 2.2, 0.6),
+		Position = genOrigin + Vector3.new(-4, 1.4, -3), Size = Vector3.new(1.8, 2.8, 0.7),
 		Color = P.MetalDark, Material = "Metal", Name = "StationMechanism",
 	})
 	world.interact.mechanism.part = mechPart
 
-	Props.SignPost(g, houseOrigin + Vector3.new(-6, 0, -12), "СТАНЦИЯ СМОТРИТЕЛЕЙ", 0)
+	Props.SignPost(g, houseOrigin + Vector3.new(-8, 0, -15), "СТАНЦИЯ СМОТРИТЕЛЕЙ", 0)
 end
 
 -- ===================== Пожарная вышка (главная) =====================
 local function buildTowerMain(parent, rng, world)
 	local g = Props.Group("TowerMain", parent)
 	local base = World.Landmarks.towerMain.pos
-	local H = 26
+	local H = 34
 
 	-- Опоры
-	for _, ox in ipairs({ -3, 3 }) do
-		for _, oz in ipairs({ -3, 3 }) do
+	for _, ox in ipairs({ -4, 4 }) do
+		for _, oz in ipairs({ -4, 4 }) do
 			Props.Part(g, {
-				Position = base + Vector3.new(ox, H / 2, oz), Size = Vector3.new(0.9, H, 0.9),
+				Position = base + Vector3.new(ox, H / 2, oz), Size = Vector3.new(1.1, H, 1.1),
 				Color = P.WoodDark, Material = "Wood", Name = "Leg",
 			})
 		end
 	end
 	-- Распорки
 	for i = 1, 3 do
-		local y = i * 6
+		local y = i * 8
 		Props.Part(g, {
-			CFrame = CFrame.new(base + Vector3.new(0, y, 3)) * CFrame.Angles(0, 0, math.rad(35)),
-			Size = Vector3.new(0.4, 8.5, 0.4), Color = P.Wood, Name = "Brace", CanCollide = false,
+			CFrame = CFrame.new(base + Vector3.new(0, y, 4)) * CFrame.Angles(0, 0, math.rad(35)),
+			Size = Vector3.new(0.5, 11, 0.5), Color = P.Wood, Name = "Brace", CanCollide = false,
 		})
 		Props.Part(g, {
-			CFrame = CFrame.new(base + Vector3.new(0, y, -3)) * CFrame.Angles(0, 0, math.rad(-35)),
-			Size = Vector3.new(0.4, 8.5, 0.4), Color = P.Wood, Name = "Brace", CanCollide = false,
+			CFrame = CFrame.new(base + Vector3.new(0, y, -4)) * CFrame.Angles(0, 0, math.rad(-35)),
+			Size = Vector3.new(0.5, 11, 0.5), Color = P.Wood, Name = "Brace", CanCollide = false,
 		})
 	end
 
 	-- Платформа
 	local platY = H - 1.5
 	Props.Part(g, {
-		Position = base + Vector3.new(0, platY, 0), Size = Vector3.new(10, 0.6, 10),
+		Position = base + Vector3.new(0, platY, 0), Size = Vector3.new(13, 0.6, 13),
 		Color = P.WoodPlank, Material = "WoodPlanks", Name = "Platform",
 	})
 	-- Перила (с проходом к лестнице с юга)
 	local railH = 1.4
 	for _, cfg in ipairs({
-		{ off = Vector3.new(0, 0, 5), size = Vector3.new(10, railH, 0.3) },
-		{ off = Vector3.new(5, 0, 0), size = Vector3.new(0.3, railH, 10) },
-		{ off = Vector3.new(-5, 0, 0), size = Vector3.new(0.3, railH, 10) },
-		{ off = Vector3.new(-3.2, 0, -5), size = Vector3.new(3.6, railH, 0.3) },
-		{ off = Vector3.new(3.2, 0, -5), size = Vector3.new(3.6, railH, 0.3) },
+		{ off = Vector3.new(0, 0, 6.5), size = Vector3.new(13, railH, 0.35) },
+		{ off = Vector3.new(6.5, 0, 0), size = Vector3.new(0.35, railH, 13) },
+		{ off = Vector3.new(-6.5, 0, 0), size = Vector3.new(0.35, railH, 13) },
+		{ off = Vector3.new(-4.2, 0, -6.5), size = Vector3.new(4.8, railH, 0.35) },
+		{ off = Vector3.new(4.2, 0, -6.5), size = Vector3.new(4.8, railH, 0.35) },
 	}) do
 		Props.Part(g, {
 			Position = base + cfg.off + Vector3.new(0, platY + railH / 2, 0), Size = cfg.size,
@@ -357,52 +357,52 @@ local function buildTowerMain(parent, rng, world)
 		})
 	end
 	-- Крышка вышки
-	for _, ox in ipairs({ -4, 4 }) do
-		for _, oz in ipairs({ -4, 4 }) do
+	for _, ox in ipairs({ -5.2, 5.2 }) do
+		for _, oz in ipairs({ -5.2, 5.2 }) do
 			Props.Part(g, {
-				Position = base + Vector3.new(ox, platY + 2, oz), Size = Vector3.new(0.4, 4, 0.4),
+				Position = base + Vector3.new(ox, platY + 2.5, oz), Size = Vector3.new(0.5, 5, 0.5),
 				Color = P.WoodDark, Name = "RoofPost", CanCollide = false,
 			})
 		end
 	end
-	Props.GableRoof(g, base + Vector3.new(0, platY + 3.6, 0), 11, 11, 2.2, P.Roof)
+	Props.GableRoof(g, base + Vector3.new(0, platY + 4.9, 0), 14.4, 14.4, 2.9, P.Roof)
 
 	-- Лестница: прямой марш от земли к платформе (южная сторона)
-	local steps = 16
+	local steps = 21
 	for i = 1, steps do
 		Props.Part(g, {
-			Position = base + Vector3.new(0, (i / steps) * platY, -5.4 - (steps - i) * 0.75),
-			Size = Vector3.new(2.6, 0.3, 1.1), Color = P.Wood, Material = "WoodPlanks", Name = "Step",
+			Position = base + Vector3.new(0, (i / steps) * platY, -7.2 - (steps - i) * 0.95),
+			Size = Vector3.new(3, 0.3, 1.3), Color = P.Wood, Material = "WoodPlanks", Name = "Step",
 		})
 	end
 
 	-- Техщиток у основания (установка детали)
 	local installBox = Props.Part(g, {
-		Position = base + Vector3.new(4.4, 1.2, 4.4), Size = Vector3.new(1.6, 2.2, 0.8),
+		Position = base + Vector3.new(5.8, 1.5, 5.8), Size = Vector3.new(2, 2.9, 1),
 		Color = P.MetalDark, Material = "CorrodedMetal", Name = "TowerInstallBox",
 	})
 	-- Панель на платформе (питание + настройка)
 	local panel = Props.Part(g, {
-		Position = base + Vector3.new(-4.2, platY + 1.2, 0), Size = Vector3.new(0.5, 1.6, 2.2),
+		Position = base + Vector3.new(-5.6, platY + 1.5, 0), Size = Vector3.new(0.6, 2, 2.8),
 		Color = P.Metal, Material = "Metal", Name = "TowerPanel",
 	})
 	-- Огонёк-маяк (зелёный когда online)
 	local beaconPart = Props.Part(g, {
-		Position = base + Vector3.new(0, platY + 5.4, 0), Size = Vector3.new(0.5, 0.5, 0.5),
+		Position = base + Vector3.new(0, platY + 6.8, 0), Size = Vector3.new(0.6, 0.6, 0.6),
 		Color = Color3.fromRGB(60, 60, 60), Material = "Neon", Name = "TowerBeacon",
 		CanCollide = false, CanQuery = false,
 	})
 
 	-- Сарай у основания (точка лута)
-	local shedPos = base + Vector3.new(9, 0, -6)
-	Props.Floor(g, shedPos, Vector3.new(5, 0, 4), P.WoodDark, "WoodPlanks")
-	Props.Walls(g, { origin = shedPos + Vector3.new(0, 1.6, 0), size = Vector3.new(5, 3.2, 4), doorSide = "S" }, P.Wood, "WoodPlanks")
-	Props.GableRoof(g, shedPos + Vector3.new(0, 3.2, 0), 5.4, 4.4, 1.2)
+	local shedPos = base + Vector3.new(12, 0, -9)
+	Props.Floor(g, shedPos, Vector3.new(7, 0, 5.6), P.WoodDark, "WoodPlanks")
+	Props.Walls(g, { origin = shedPos, size = Vector3.new(7, 4.5, 5.6), doorSide = "S", doorWidth = 3.4 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(g, shedPos + Vector3.new(0, 4.5, 0), 7.5, 6.2, 1.7)
 	spot(world, "tower.baseShed", shedPos + Vector3.new(0, 0, 0))
 
 	world.interact.towerMain = {
-		install = { pos = base + Vector3.new(4.4, 1.4, 3.6), part = installBox },
-		panel = { pos = base + Vector3.new(-3.6, platY + 1.2, 0), part = panel },
+		install = { pos = base + Vector3.new(5.8, 1.7, 5), part = installBox },
+		panel = { pos = base + Vector3.new(-4.9, platY + 1.5, 0), part = panel },
 		beacon = beaconPart,
 		platformPos = base + Vector3.new(0, platY + 0.5, 0),
 	}
@@ -415,20 +415,20 @@ local function buildSawmill(parent, rng, world)
 
 	-- Главный цех (открытый фронт)
 	local shopOrigin = base + Vector3.new(0, 0, 6)
-	Props.Floor(g, shopOrigin, Vector3.new(22, 0, 14), P.Concrete, "Concrete")
+	Props.Floor(g, shopOrigin, Vector3.new(30, 0, 19.6), P.Concrete, "Concrete")
 	Props.Walls(g, {
-		origin = shopOrigin + Vector3.new(0, 3.5, 0), size = Vector3.new(22, 7, 14), doorSide = "S", doorWidth = 8, doorHeight = 5,
+		origin = shopOrigin, size = Vector3.new(30, 10, 19.6), doorSide = "S", doorWidth = 10, doorHeight = 6.5,
 	}, P.WoodDark, "Wood")
-	Props.GableRoof(g, shopOrigin + Vector3.new(0, 7, 0), 23, 15, 2.8, P.MetalDark)
+	Props.GableRoof(g, shopOrigin + Vector3.new(0, 10, 0), 31, 20.4, 3.8, P.MetalDark)
 
 	-- Станок с пильным диском (вращение через updatables)
 	Props.Part(g, {
-		Position = shopOrigin + Vector3.new(-4, 0.8, 0), Size = Vector3.new(6, 1.6, 2),
+		Position = shopOrigin + Vector3.new(-5.5, 1, 0), Size = Vector3.new(8, 2, 2.6),
 		Color = P.MetalDark, Material = "Metal", Name = "SawTable",
 	})
 	local blade = Props.Part(g, {
-		CFrame = CFrame.new(shopOrigin + Vector3.new(-4, 1.8, 0)) * CFrame.Angles(math.rad(90), 0, 0),
-		Size = Vector3.new(2.4, 0.15, 2.4), Color = Color3.fromRGB(160, 164, 168), Material = "Metal",
+		CFrame = CFrame.new(shopOrigin + Vector3.new(-5.5, 2.3, 0)) * CFrame.Angles(math.rad(90), 0, 0),
+		Size = Vector3.new(3.2, 0.15, 3.2), Color = Color3.fromRGB(160, 164, 168), Material = "Metal",
 		Name = "SawBlade", CanCollide = false,
 	})
 	table.insert(world.updatables, function(_dt)
@@ -436,17 +436,17 @@ local function buildSawmill(parent, rng, world)
 	end)
 
 	-- Склад угля/досок (точка лута)
-	local warehousePos = base + Vector3.new(14, 0, -6)
-	Props.Floor(g, warehousePos, Vector3.new(10, 0, 8), P.WoodDark, "WoodPlanks")
-	Props.Walls(g, { origin = warehousePos + Vector3.new(0, 2.6, 0), size = Vector3.new(10, 5.2, 8), doorSide = "W" }, P.Wood, "WoodPlanks")
-	Props.GableRoof(g, warehousePos + Vector3.new(0, 5.2, 0), 10.6, 8.6, 2, P.Roof)
+	local warehousePos = base + Vector3.new(24, 0, -9)
+	Props.Floor(g, warehousePos, Vector3.new(14, 0, 11.2), P.WoodDark, "WoodPlanks")
+	Props.Walls(g, { origin = warehousePos, size = Vector3.new(14, 7.3, 11.2), doorSide = "W", doorWidth = 4 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(g, warehousePos + Vector3.new(0, 7.3, 0), 14.6, 11.9, 2.7, P.Roof)
 	spot(world, "sawmill.warehouse", warehousePos + Vector3.new(0, 0, 0))
 
 	-- Техническая будка (точка лута)
-	local toolshedPos = base + Vector3.new(-12, 0, -8)
-	Props.Floor(g, toolshedPos, Vector3.new(6, 0, 5), P.WoodDark, "WoodPlanks")
-	Props.Walls(g, { origin = toolshedPos + Vector3.new(0, 2.2, 0), size = Vector3.new(6, 4.4, 5), doorSide = "E" }, P.Wood, "WoodPlanks")
-	Props.GableRoof(g, toolshedPos + Vector3.new(0, 4.4, 0), 6.4, 5.4, 1.4)
+	local toolshedPos = base + Vector3.new(-17, 0, -11)
+	Props.Floor(g, toolshedPos, Vector3.new(8.4, 0, 7), P.WoodDark, "WoodPlanks")
+	Props.Walls(g, { origin = toolshedPos, size = Vector3.new(8.4, 6.2, 7), doorSide = "E", doorWidth = 3.6 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(g, toolshedPos + Vector3.new(0, 6.2, 0), 8.9, 7.5, 1.9)
 	spot(world, "sawmill.toolshed", toolshedPos + Vector3.new(0, 0, 0))
 
 	-- Стога брёвен
@@ -461,39 +461,39 @@ local function buildSawmill(parent, rng, world)
 
 	-- Вышка лесопилки: мачта + Cabin с панелью + сирена
 	local mastPos = base + Vector3.new(2, 0, -14)
-	for _, ox in ipairs({ -1.6, 1.6 }) do
-		for _, oz in ipairs({ -1.6, 1.6 }) do
+	for _, ox in ipairs({ -2.1, 2.1 }) do
+		for _, oz in ipairs({ -2.1, 2.1 }) do
 			Props.Part(g, {
-				Position = mastPos + Vector3.new(ox, 7, oz), Size = Vector3.new(0.5, 14, 0.5),
+				Position = mastPos + Vector3.new(ox, 9, oz), Size = Vector3.new(0.6, 18, 0.6),
 				Color = P.MetalDark, Material = "Metal", Name = "MastLeg",
 			})
 		end
 	end
 	Props.Part(g, {
-		Position = mastPos + Vector3.new(0, 14.2, 0), Size = Vector3.new(5, 0.4, 5),
+		Position = mastPos + Vector3.new(0, 18.2, 0), Size = Vector3.new(6.4, 0.5, 6.4),
 		Color = P.Metal, Material = "Metal", Name = "MastTop",
 	})
 	local siren = Props.Part(g, {
-		Position = mastPos + Vector3.new(0, 15, 0), Size = Vector3.new(0.9, 1.2, 0.9),
+		Position = mastPos + Vector3.new(0, 19.2, 0), Size = Vector3.new(1.1, 1.5, 1.1),
 		Color = Color3.fromRGB(150, 60, 50), Material = "Neon", Name = "Siren",
 		CanCollide = false, CanQuery = false,
 	})
 	-- cabin с панелью
-	local cabinPos = mastPos + Vector3.new(6, 0, 0)
-	Props.Floor(g, cabinPos, Vector3.new(5, 0, 4), P.WoodDark, "WoodPlanks")
-	Props.Walls(g, { origin = cabinPos + Vector3.new(0, 1.8, 0), size = Vector3.new(5, 3.6, 4), doorSide = "W" }, P.Wood, "WoodPlanks")
+	local cabinPos = mastPos + Vector3.new(8, 0, 0)
+	Props.Floor(g, cabinPos, Vector3.new(7, 0, 5.6), P.WoodDark, "WoodPlanks")
+	Props.Walls(g, { origin = cabinPos, size = Vector3.new(7, 5, 5.6), doorSide = "W", doorWidth = 3 }, P.Wood, "WoodPlanks")
 	local sawPanel = Props.Part(g, {
-		Position = cabinPos + Vector3.new(1.8, 1.4, 0), Size = Vector3.new(0.5, 1.4, 1.8),
+		Position = cabinPos + Vector3.new(2.6, 1.8, 0), Size = Vector3.new(0.6, 1.8, 2.4),
 		Color = P.Metal, Material = "Metal", Name = "SawPanel",
 	})
 	local sawInstall = Props.Part(g, {
-		Position = cabinPos + Vector3.new(-1.6, 1, 1.4), Size = Vector3.new(1.2, 1.8, 0.6),
+		Position = cabinPos + Vector3.new(-2.2, 1.2, 1.9), Size = Vector3.new(1.5, 2.3, 0.75),
 		Color = P.MetalDark, Material = "CorrodedMetal", Name = "SawInstallBox",
 	})
 
 	world.interact.towerSawmill = {
-		install = { pos = cabinPos + Vector3.new(-1.6, 1.2, 0.8), part = sawInstall },
-		panel = { pos = cabinPos + Vector3.new(1.2, 1.4, 0), part = sawPanel },
+		install = { pos = cabinPos + Vector3.new(-2.2, 1.5, 1.1), part = sawInstall },
+		panel = { pos = cabinPos + Vector3.new(1.7, 1.8, 0), part = sawPanel },
 		siren = siren,
 		mastPos = mastPos,
 	}
@@ -536,7 +536,7 @@ local function buildSwamp(parent, rng, world)
 	for i = 1, 10 do
 		local px = base.X + rng:NextNumber(-55, 55)
 		local pz = base.Z + rng:NextNumber(-60, 70)
-		Props.Tree(g, Vector3.new(px, 0, pz), rng, 0.75)
+		Props.Tree(g, Vector3.new(px, 0, pz), rng, 1.05)
 	end
 
 	-- Мостки по маршруту болота
@@ -548,48 +548,48 @@ local function buildSwamp(parent, rng, world)
 	}, 4)
 
 	-- Хижина на сваях (точка лута)
-	local shackPos = base + Vector3.new(6, 0, -4)
+	local shackPos = base + Vector3.new(9, 0, -6)
 	Props.Part(g, {
-		Position = shackPos + Vector3.new(0, 1.2, 0), Size = Vector3.new(6, 0.3, 5),
+		Position = shackPos + Vector3.new(0, 1.2, 0), Size = Vector3.new(8.4, 0.3, 7),
 		Color = P.Wood, Material = "WoodPlanks", Name = "ShackFloor",
 	})
-	for _, ox in ipairs({ -2.6, 2.6 }) do
-		for _, oz in ipairs({ -2, 2 }) do
+	for _, ox in ipairs({ -3.6, 3.6 }) do
+		for _, oz in ipairs({ -2.6, 2.6 }) do
 			Props.Part(g, {
-				Position = shackPos + Vector3.new(ox, 0.6, oz), Size = Vector3.new(0.4, 1.6, 0.4),
+				Position = shackPos + Vector3.new(ox, 0.75, oz), Size = Vector3.new(0.5, 1.9, 0.5),
 				Color = P.WoodDark, Name = "Stilt", CanCollide = false,
 			})
 		end
 	end
 	Props.Walls(g, {
-		origin = shackPos + Vector3.new(0, 2.8, 0), size = Vector3.new(6, 3, 5), doorSide = "E",
+		origin = shackPos + Vector3.new(0, 1.35, 0), size = Vector3.new(8.4, 4.2, 7), doorSide = "E",
 	}, P.WoodDark, "Wood")
-	Props.GableRoof(g, shackPos + Vector3.new(0, 4.3, 0), 6.6, 5.6, 1.4)
+	Props.GableRoof(g, shackPos + Vector3.new(0, 5.55, 0), 9.2, 7.8, 1.9)
 	-- пандус к хижине
 	Props.Part(g, {
-		CFrame = CFrame.new(shackPos + Vector3.new(5, 0.7, 0)) * CFrame.Angles(0, 0, math.rad(-14)),
-		Size = Vector3.new(4, 0.25, 2.4), Color = P.Wood, Name = "Ramp",
+		CFrame = CFrame.new(shackPos + Vector3.new(7, 0.9, 0)) * CFrame.Angles(0, 0, math.rad(-14)),
+		Size = Vector3.new(5, 0.25, 3), Color = P.Wood, Name = "Ramp",
 	})
 	spot(world, "swamp.shack", shackPos + Vector3.new(0, 1.4, 0))
 
 	-- Мачта ретранслятора
 	local mastPos = base + Vector3.new(-6, 0, 16)
-	for _, ox in ipairs({ -2, 2 }) do
-		for _, oz in ipairs({ -2, 2 }) do
+	for _, ox in ipairs({ -3.4, 3.4 }) do
+		for _, oz in ipairs({ -3.4, 3.4 }) do
 			Props.Part(g, {
-				Position = mastPos + Vector3.new(ox, 10, oz), Size = Vector3.new(0.5, 20, 0.5),
+				Position = mastPos + Vector3.new(ox, 13, oz), Size = Vector3.new(0.6, 26, 0.6),
 				Color = P.MetalDark, Material = "Metal", Name = "RelayLeg",
 			})
 		end
 	end
 	for i = 1, 4 do
 		Props.Part(g, {
-			Position = mastPos + Vector3.new(0, i * 4.5, 0), Size = Vector3.new(5 - i * 0.6, 0.3, 5 - i * 0.6),
+			Position = mastPos + Vector3.new(0, i * 5.85, 0), Size = Vector3.new(6.5 - i * 0.78, 0.3, 6.5 - i * 0.78),
 			Color = P.Metal, Material = "Metal", Name = "RelayRing", CanCollide = false,
 		})
 	end
 	local relayBeacon = Props.Part(g, {
-		Position = mastPos + Vector3.new(0, 20.6, 0), Size = Vector3.new(0.5, 0.5, 0.5),
+		Position = mastPos + Vector3.new(0, 26.6, 0), Size = Vector3.new(0.6, 0.6, 0.6),
 		Color = Color3.fromRGB(120, 40, 40), Material = "Neon", Name = "RelayBeacon",
 		CanCollide = false, CanQuery = false,
 	})
@@ -600,16 +600,16 @@ local function buildSwamp(parent, rng, world)
 
 	-- Панель ретранслятора (у основания мачты, на ящике)
 	local relayPanel = Props.Part(g, {
-		Position = mastPos + Vector3.new(3.4, 1.1, 0), Size = Vector3.new(0.5, 1.4, 1.8),
+		Position = mastPos + Vector3.new(4.4, 1.3, 0), Size = Vector3.new(0.6, 1.8, 2.4),
 		Color = P.Metal, Material = "Metal", Name = "RelayPanel",
 	})
 	local relayInstall = Props.Part(g, {
-		Position = mastPos + Vector3.new(-3.4, 0.9, 0), Size = Vector3.new(1.2, 1.6, 0.6),
+		Position = mastPos + Vector3.new(-4.4, 1.1, 0), Size = Vector3.new(1.5, 2, 0.75),
 		Color = P.MetalDark, Material = "CorrodedMetal", Name = "RelayInstallBox",
 	})
 	world.interact.relaySwamp = {
-		install = { pos = mastPos + Vector3.new(-2.8, 1.1, 0), part = relayInstall },
-		panel = { pos = mastPos + Vector3.new(2.8, 1.1, 0), part = relayPanel },
+		install = { pos = mastPos + Vector3.new(-3.7, 1.3, 0), part = relayInstall },
+		panel = { pos = mastPos + Vector3.new(3.7, 1.3, 0), part = relayPanel },
 		mastPos = mastPos,
 	}
 end
@@ -621,13 +621,13 @@ local function buildVillage(parent, rng, world)
 
 	local function house(name, pos, doorSide, windowKey)
 		local h = Props.Group(name, g)
-		Props.Floor(h, pos, Vector3.new(10, 0, 8), P.WoodDark, "WoodPlanks")
+		Props.Floor(h, pos, Vector3.new(14, 0, 11.2), P.WoodDark, "WoodPlanks")
 		Props.Walls(h, {
-			origin = pos + Vector3.new(0, 2.8, 0), size = Vector3.new(10, 5.6, 8), doorSide = doorSide,
+			origin = pos, size = Vector3.new(14, 7.8, 11.2), doorSide = doorSide,
 		}, P.Wood, "WoodPlanks")
-		Props.GableRoof(h, pos + Vector3.new(0, 5.6, 0), 10.8, 8.8, 2.4)
+		Props.GableRoof(h, pos + Vector3.new(0, 7.8, 0), 15, 12.3, 3.3)
 		local win = Props.Part(h, {
-			Position = pos + Vector3.new(0, 3.2, -4.05), Size = Vector3.new(2.4, 1.6, 0.15),
+			Position = pos + Vector3.new(0, 4.8, -5.65), Size = Vector3.new(3.4, 2.2, 0.15),
 			Color = P.Glass, Material = "Glass", Transparency = 0.45, Name = "Window", CanCollide = false,
 		})
 		if windowKey then
@@ -642,41 +642,41 @@ local function buildVillage(parent, rng, world)
 	spot(world, "village.house2", base + Vector3.new(16, 0, -4))
 
 	-- Чердак дома 2: внешняя лестница на платформу (точка «village.attic»)
-	local atticPos = base + Vector3.new(16, 5.8, -4)
+	local atticPos = base + Vector3.new(16, 7.0, -4)
 	Props.Part(g, {
-		Position = atticPos + Vector3.new(0, -0.4, 0), Size = Vector3.new(6, 0.4, 5),
+		Position = atticPos + Vector3.new(0, -0.4, 0), Size = Vector3.new(8, 0.4, 7),
 		Color = P.Wood, Material = "WoodPlanks", Name = "AtticFloor",
 	})
-	for _, ox in ipairs({ -2.8, 2.8 }) do
+	for _, ox in ipairs({ -3.6, 3.6 }) do
 		Props.Part(g, {
-			Position = atticPos + Vector3.new(ox, 0.6, 0), Size = Vector3.new(0.3, 1.2, 5),
+			Position = atticPos + Vector3.new(ox, 0.6, 0), Size = Vector3.new(0.3, 1.4, 7),
 			Color = P.WoodDark, Name = "AtticRail", CanCollide = false,
 		})
 	end
-	for i = 1, 6 do
+	for i = 1, 8 do
 		Props.Part(g, {
-			Position = base + Vector3.new(10.5 + i * 0.85, i * 0.95, -4),
-			Size = Vector3.new(1.4, 0.25, 1.6), Color = P.Wood, Name = "AtticStep",
+			Position = base + Vector3.new(10 + i * 0.9, i * 0.9, -7.5),
+			Size = Vector3.new(1.6, 0.25, 1.8), Color = P.Wood, Name = "AtticStep",
 		})
 	end
 	spot(world, "village.attic", atticPos + Vector3.new(0, 0.2, 0))
 
 	-- Радиоубег: сарай с приёмником (ловушка концовки «Не тот голос»)
 	local radioPos = base + Vector3.new(-2, 0, 18)
-	Props.Floor(g, radioPos, Vector3.new(7, 0, 6), P.WoodDark, "WoodPlanks")
-	Props.Walls(g, { origin = radioPos + Vector3.new(0, 2.2, 0), size = Vector3.new(7, 4.4, 6), doorSide = "S" }, P.Wood, "WoodPlanks")
-	Props.GableRoof(g, radioPos + Vector3.new(0, 4.4, 0), 7.4, 6.4, 1.6)
+	Props.Floor(g, radioPos, Vector3.new(9.8, 0, 8.4), P.WoodDark, "WoodPlanks")
+	Props.Walls(g, { origin = radioPos, size = Vector3.new(9.8, 6.2, 8.4), doorSide = "S", doorWidth = 4 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(g, radioPos + Vector3.new(0, 6.2, 0), 10.3, 8.9, 2.2)
 	local radioTable = Props.Table(g, radioPos + Vector3.new(0, 0, 1), 3.4, 1.4, 1.1)
 	local radioBox = Props.Part(g, {
 		Position = radioPos + Vector3.new(0, 1.5, 1), Size = Vector3.new(1.4, 0.9, 0.8),
 		Color = P.MetalDark, Material = "Metal", Name = "VillageRadio",
 	})
 	Props.Part(g, {
-		Position = radioPos + Vector3.new(0.5, 3.4, 1), Size = Vector3.new(0.1, 4, 0.1),
+		Position = radioPos + Vector3.new(0.5, 4.6, 1), Size = Vector3.new(0.12, 5.4, 0.12),
 		Color = P.Metal, Name = "RadioAntenna", CanCollide = false,
 	})
 	local radioWin = Props.Part(g, {
-		Position = radioPos + Vector3.new(0, 2.8, -3.05), Size = Vector3.new(1.8, 1.2, 0.15),
+		Position = radioPos + Vector3.new(0, 4, -4.25), Size = Vector3.new(2.6, 1.7, 0.15),
 		Color = P.Glass, Material = "Glass", Transparency = 0.45, Name = "RadioWindow", CanCollide = false,
 	})
 	world.windows.radioShack = radioWin
@@ -708,33 +708,41 @@ local function buildBunker(parent, rng, world)
 
 	-- Бетонный блокгауз: пол, стены с дверным проёмом на юг, плита перекрытия
 	Props.Part(g, {
-		Position = base + Vector3.new(0, floorY - 0.15, 0), Size = Vector3.new(16, 0.3, 12),
+		Position = base + Vector3.new(0, floorY - 0.15, 0), Size = Vector3.new(22, 0.3, 16.8),
 		Color = P.Concrete, Material = "Concrete", Name = "BunkerFloor",
 	})
 	Props.Walls(g, {
-		origin = base + Vector3.new(0, floorY + 2.2, 0), size = Vector3.new(16, 4.4, 12),
-		thickness = 0.6, doorSide = "S", doorWidth = 3.6, doorHeight = 3.2,
+		origin = base + Vector3.new(0, floorY, 0), size = Vector3.new(22, 6.2, 16.8),
+		thickness = 0.8, doorSide = "S", doorWidth = 4.6, doorHeight = 4.4,
 	}, P.Concrete, "Concrete")
 	Props.Part(g, {
-		Position = base + Vector3.new(0, floorY + 4.6, 0), Size = Vector3.new(17.2, 0.5, 13.2),
+		Position = base + Vector3.new(0, floorY + 6.4, 0), Size = Vector3.new(23.2, 0.6, 18),
 		Color = P.Concrete, Material = "Concrete", Name = "BunkerRoof",
 	})
 	-- маскировочный настил на крыше (земля/трава)
 	Props.Part(g, {
-		Position = base + Vector3.new(0, floorY + 4.95, 0), Size = Vector3.new(16.6, 0.2, 12.6),
+		Position = base + Vector3.new(0, floorY + 6.85, 0), Size = Vector3.new(22.6, 0.25, 17.4),
 		Color = P.Grass, Material = "Grass", Name = "RoofSoil", CanCollide = false,
 	})
-	-- входной тамбур снаружи
+	-- входной тамбур снаружи: боковые крылья + перемычка (проход к двери свободен)
 	Props.Part(g, {
-		Position = base + Vector3.new(0, 1.1, -8), Size = Vector3.new(5, 2.2, 3.4),
-		Color = P.Concrete, Material = "Concrete", Name = "BunkerEntry",
+		Position = base + Vector3.new(-3.2, 1.5, -11), Size = Vector3.new(0.6, 3, 4.4),
+		Color = P.Concrete, Material = "Concrete", Name = "BunkerEntryW",
+	})
+	Props.Part(g, {
+		Position = base + Vector3.new(3.2, 1.5, -11), Size = Vector3.new(0.6, 3, 4.4),
+		Color = P.Concrete, Material = "Concrete", Name = "BunkerEntryE",
+	})
+	Props.Part(g, {
+		Position = base + Vector3.new(0, 3.25, -11), Size = Vector3.new(7, 0.5, 4.4),
+		Color = P.Concrete, Material = "Concrete", Name = "BunkerEntryTop",
 	})
 	-- пандус в тамбур
 	Props.Part(g, {
-		CFrame = CFrame.new(base + Vector3.new(0, 0.55, -10.6)) * CFrame.Angles(math.rad(-16), 0, 0),
-		Size = Vector3.new(4, 0.25, 4), Color = P.Concrete, Name = "BunkerRamp",
+		CFrame = CFrame.new(base + Vector3.new(0, 0.7, -14.5)) * CFrame.Angles(math.rad(-13), 0, 0),
+		Size = Vector3.new(5, 0.25, 5), Color = P.Concrete, Name = "BunkerRamp",
 	})
-	Props.SignPost(g, base + Vector3.new(4.2, 0, -7), "ОБЪЕКТ 12\nДОСТУП ВОСПРЕЩЁН", 0)
+	Props.SignPost(g, base + Vector3.new(5.5, 0, -9.5), "ОБЪЕКТ 12\nДОСТУП ВОСПРЕЩЁН", 0)
 
 	-- Интерьер
 	Props.Shelf(g, base + Vector3.new(-5, floorY, 2), 4, 1, 2.6)
@@ -762,12 +770,12 @@ local function buildBunker(parent, rng, world)
 
 	-- Тусклая лампа (единственный свет в бункере)
 	local lampPart = Props.Part(g, {
-		Position = base + Vector3.new(0, floorY + 3.8, 0), Size = Vector3.new(0.5, 0.3, 0.5),
+		Position = base + Vector3.new(0, floorY + 5.4, 0), Size = Vector3.new(0.5, 0.3, 0.5),
 		Color = Color3.fromRGB(255, 230, 180), Material = "Neon", Name = "BunkerLamp", CanCollide = false,
 	})
 	local lampLight = Instance.new("PointLight")
 	lampLight.Color = Color3.fromRGB(255, 220, 160)
-	lampLight.Range = 16
+	lampLight.Range = 22
 	lampLight.Brightness = 0.55
 	lampLight.Shadows = false
 	lampLight.Parent = lampPart
@@ -784,22 +792,22 @@ local function buildHiddenGate(parent, rng, world)
 	local g = Props.Group("HiddenGate", parent)
 	local pos = World.Landmarks.hiddenGate.pos
 
-	for _, ox in ipairs({ -2.6, 2.6 }) do
+	for _, ox in ipairs({ -3.4, 3.4 }) do
 		Props.Part(g, {
-			Position = pos + Vector3.new(ox, 1.6, 0), Size = Vector3.new(0.6, 3.2, 0.6),
+			Position = pos + Vector3.new(ox, 2.1, 0), Size = Vector3.new(0.8, 4.2, 0.8),
 			Color = P.WoodDark, Name = "GatePost",
 		})
 	end
 	-- створки ворот, заросшие vines
 	local gate = Props.Part(g, {
-		Position = pos + Vector3.new(0, 1.4, 0), Size = Vector3.new(4.6, 2.8, 0.3),
+		Position = pos + Vector3.new(0, 1.8, 0), Size = Vector3.new(6, 3.6, 0.35),
 		Color = P.Wood, Material = "WoodPlanks", Name = "Gate",
 	})
 	Props.Part(g, {
-		Position = pos + Vector3.new(0, 1.8, 0.2), Size = Vector3.new(4.8, 0.5, 0.2),
+		Position = pos + Vector3.new(0, 2.3, 0.2), Size = Vector3.new(6.2, 0.6, 0.25),
 		Color = P.PineDark, Material = "Grass", Name = "Vines", CanCollide = false,
 	})
-	Props.SignPost(g, pos + Vector3.new(4.4, 0, 0), "ЧАСТНАЯ ТЕРРИТОРИЯ", math.rad(-20))
+	Props.SignPost(g, pos + Vector3.new(5.6, 0, 0), "ЧАСТНАЯ ТЕРРИТОРИЯ", math.rad(-20))
 	-- каменный курган за воротами (маркер скрытой тропы)
 	for i = 1, 4 do
 		Props.Part(g, {
@@ -808,7 +816,7 @@ local function buildHiddenGate(parent, rng, world)
 		})
 	end
 
-	world.interact.hiddenGate = { pos = pos + Vector3.new(0, 1.4, 0), part = gate }
+	world.interact.hiddenGate = { pos = pos + Vector3.new(0, 1.8, 0), part = gate }
 end
 
 -- ===================== Сборка всего =====================
