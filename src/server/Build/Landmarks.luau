@@ -482,6 +482,7 @@ local function buildSawmill(parent, rng, world)
 	local cabinPos = mastPos + Vector3.new(8, 0, 0)
 	Props.Floor(g, cabinPos, Vector3.new(7, 0, 5.6), P.WoodDark, "WoodPlanks")
 	Props.Walls(g, { origin = cabinPos, size = Vector3.new(7, 5, 5.6), doorSide = "W", doorWidth = 3 }, P.Wood, "WoodPlanks")
+	Props.GableRoof(g, cabinPos + Vector3.new(0, 5, 0), 7.6, 6.2, 1.5)
 	local sawPanel = Props.Part(g, {
 		Position = cabinPos + Vector3.new(2.6, 1.8, 0), Size = Vector3.new(0.6, 1.8, 2.4),
 		Color = P.Metal, Material = "Metal", Name = "SawPanel",

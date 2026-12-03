@@ -75,8 +75,8 @@ function LobbyService.SetupStands()
 		anchor.Parent = standFolder
 
 		local prompt = Instance.new("ProximityPrompt")
-		prompt.ActionText = "Поговорить с продавцом"
-		prompt.ObjectText = "Продавец: смотритель Карп — выбор класса"
+		prompt.ActionText = "Поговорить"
+		prompt.ObjectText = "Смотритель Карп — продавец классов"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.MaxActivationDistance = 8
 		prompt.RequiresLineOfSight = false
@@ -84,7 +84,7 @@ function LobbyService.SetupStands()
 		prompt.Parent = anchor
 		prompt.Triggered:Connect(function(player)
 			if ctx.remotes.OpenMenu and player.Parent then
-				ctx.remotes.OpenMenu:FireClient(player, "classes")
+				ctx.remotes.OpenMenu:FireClient(player, "npc")
 			end
 		end)
 		if ctx.RegisterPrompt then

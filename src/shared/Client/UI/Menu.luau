@@ -441,6 +441,52 @@ function Menu.SetupJournal()
 	return window
 end
 
+-- ===================== ОКНО: диалог с NPC =====================
+-- Аккуратное скруглённое окно с заголовком. Кнопки — через общий список действий
+-- (расширяется добавлением строки в actions ниже). Кнопка «Магазин» закрывает
+-- диалог и открывает окно магазина; после закрытия ввод разблокирован (UIManager).
+function Menu.SetupNpc()
+	local window = Widgets.window(gui, {
+		title = "Смотритель Карп",
+		Size = UDim2.fromOffset(400, 300),
+	})
+	wins.npc = window
+
+	Widgets.label(window.content, "— Собирайте пробы в бору, новобранец. Я приму любую, а вы купите себе класс.", {
+		Size = UDim2.new(1, 0, 0, 44),
+		Font = Enum.Font.Gotham,
+		TextScaled = false,
+		TextWrapped = true,
+		Color = THEME.TextDim,
+		TextSize = 13,
+	})
+
+	local list = Widgets.make("Frame", {
+		Size = UDim2.new(1, 0, 1, -52),
+		Position = UDim2.new(0, 0, 0, 52),
+		BackgroundTransparency = 1,
+	}, window.content)
+	Widgets.make("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+
+	local actions = {
+		{ text = "Поговорить" },
+		{ text = "Магазин", open = "shop" },
+		{ text = "Задание", open = "journal" },
+		{ text = "Выбрать класс", open = "classes" },
+	}
+	for order, act in ipairs(actions) do
+		local btn = Widgets.button(list, act.text, { Height = 44, LayoutOrder = order })
+		btn.MouseButton1Click:Connect(function()
+			local target = act.open and wins[act.open] or nil
+			window.Hide()
+			if target then
+				target.Show()
+			end
+		end)
+	end
+	return window
+end
+
 -- ===================== ОКНО: Команда/лобби =====================
 function Menu.SetupTeam()
 	local window = Widgets.window(gui, { title = "Команда", Size = UDim2.fromOffset(460, 460) })
@@ -816,6 +862,7 @@ function Menu.Init(parentGui)
 	Menu.SetupTeam()
 	Menu.SetupClasses()
 	Menu.SetupShop()
+	Menu.SetupNpc()
 	Menu.SetupSettings()
 	Menu.SetupControls()
 	Menu.SetupJournal()

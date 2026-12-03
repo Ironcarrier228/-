@@ -130,92 +130,107 @@ function Hud.Init(parentGui)
 		Color = Color3.fromRGB(170, 200, 170),
 	})
 
-	-- ===== Кластер состояний: HP / выносливость / фонарь (низ-слева) =====
+	-- ===== Круглые индикаторы: HP / стамина / фонарь (лево-верх) =====
+	-- Круг = UICorner(1,0) + ClipsDescendants: заполнение поднимается снизу.
+	-- UIAspectRatioConstraint держит круглым на любых экранах и телефоне.
 	els.statusBar = Widgets.make("Frame", {
 		Name = "StatusBar",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 14, 1, -14),
-		Size = UDim2.new(0, 300, 0, 128),
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.new(0, 16, 0, 16),
+		Size = UDim2.new(0, 280, 0, 112),
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, gui)
 	Widgets.make("UIListLayout", {
-		Padding = UDim.new(0, 5),
+		Padding = UDim.new(0, 12),
+		FillDirection = Enum.FillDirection.Horizontal,
 		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirection = Enum.FillDirection.Vertical,
 	}, els.statusBar)
+	-- масштаб кластера под размер экрана: на телефоне индикаторы меньше,
+	-- на десктопе — полный размер (круги остаются круглыми за счёт
+	-- UIAspectRatioConstraint внутри каждого индикатора)
+	els.statusScale = Widgets.make("UIScale", { Scale = 1 }, els.statusBar)
+	local function rescale()
+		local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+		if not vp then
+			return
+		end
+		local k = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.68, 1.05)
+		els.statusScale.Scale = k
+	end
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
-	-- HP
-	els.healthLabel = Widgets.label(els.statusBar, "Здоровье", {
-		LayoutOrder = 1,
-		Size = UDim2.new(1, 0, 0, 16),
-		Font = Enum.Font.GothamMedium,
-		XAlignment = Enum.TextXAlignment.Left,
-	})
-	els.healthTrack = Widgets.make("Frame", {
-		LayoutOrder = 2,
-		Size = UDim2.new(1, 0, 0, 8),
-		BackgroundColor3 = THEME.BgLight,
-		BackgroundTransparency = 0.3,
-		BorderSizePixel = 0,
-	}, els.statusBar)
-	Widgets.round(els.healthTrack, 4)
-	els.healthFill = Widgets.make("Frame", {
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(150, 190, 120),
-		BorderSizePixel = 0,
-	}, els.healthTrack)
-	Widgets.round(els.healthFill, 4)
-	-- выносливость
-	els.staminaTrack = Widgets.make("Frame", {
-		LayoutOrder = 3,
-		Size = UDim2.new(1, 0, 0, 6),
-		BackgroundColor3 = THEME.BgLight,
-		BackgroundTransparency = 0.3,
-		BorderSizePixel = 0,
-	}, els.statusBar)
-	Widgets.round(els.staminaTrack, 3)
-	els.staminaFill = Widgets.make("Frame", {
-		Size = UDim2.new(1, 0, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(140, 190, 210),
-		BorderSizePixel = 0,
-	}, els.staminaTrack)
-	Widgets.round(els.staminaFill, 3)
-	-- фонарь: процент текущего заряда
-	els.batteryText = Widgets.label(els.statusBar, "", {
+	local function circleIndicator(order, fillColor, caption)
+		local box = Widgets.make("Frame", {
+			LayoutOrder = order,
+			Size = UDim2.fromOffset(64, 86),
+			BackgroundTransparency = 1,
+		}, els.statusBar)
+		local circle = Widgets.make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 0),
+			Size = UDim2.fromOffset(60, 60),
+			BackgroundColor3 = Color3.fromRGB(26, 30, 36),
+			BackgroundTransparency = 0.15,
+			ClipsDescendants = true,
+		}, box)
+		Widgets.make("UIAspectRatioConstraint", { AspectRatio = 1 }, circle)
+		Widgets.make("UICorner", { CornerRadius = UDim.new(1, 0) }, circle)
+		Widgets.make("UIStroke", { Color = Color3.fromRGB(70, 78, 88), Thickness = 1.5 }, circle)
+		local fill = Widgets.make("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, 0),
+			Size = UDim2.new(1, 0, 0, 0),
+			BackgroundColor3 = fillColor,
+			BorderSizePixel = 0,
+		}, circle)
+		local txt = Widgets.make("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "--",
+			Font = Enum.Font.GothamBold,
+			TextScaled = true,
+			TextColor3 = Color3.fromRGB(245, 245, 245),
+			ZIndex = 2,
+		}, circle)
+		Widgets.label(box, caption, {
+			Position = UDim2.new(0, 0, 0, 64),
+			Size = UDim2.new(1, 0, 0, 16),
+			Font = Enum.Font.GothamMedium,
+			TextSize = 12,
+			Color = THEME.TextDim,
+		})
+		return fill, txt
+	end
+
+	els.hpFill, els.hpText = circleIndicator(1, Color3.fromRGB(196, 64, 52), "HP")
+	els.stamFill, els.stamText = circleIndicator(2, Color3.fromRGB(178, 205, 86), "стамина")
+	els.batFill, els.batText = circleIndicator(3, Color3.fromRGB(116, 176, 236), "фонарь")
+	els.medkitText = Widgets.make("TextLabel", {
 		LayoutOrder = 4,
-		Size = UDim2.new(1, 0, 0, 18),
-		Font = Enum.Font.GothamMedium,
-		XAlignment = Enum.TextXAlignment.Left,
-	})
-	els.battTrack = Widgets.make("Frame", {
-		LayoutOrder = 5,
-		Size = UDim2.new(1, 0, 0, 6),
-		BackgroundColor3 = THEME.BgLight,
-		BackgroundTransparency = 0.3,
-		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(96, 60),
+		BackgroundTransparency = 1,
+		Text = "",
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextColor3 = THEME.TextDim,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
 	}, els.statusBar)
-	Widgets.round(els.battTrack, 3)
-	els.battFill = Widgets.make("Frame", {
-		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = Color3.fromRGB(230, 200, 120),
-		BorderSizePixel = 0,
-	}, els.battTrack)
-	Widgets.round(els.battFill, 3)
-	els.medkitText = Widgets.label(els.statusBar, "", {
-		LayoutOrder = 6,
-		Size = UDim2.new(1, 0, 0, 16),
+	els.abilityText = Widgets.make("TextLabel", {
+		LayoutOrder = 5,
+		Size = UDim2.fromOffset(120, 60),
+		BackgroundTransparency = 1,
+		Text = "",
 		Font = Enum.Font.Gotham,
-		XAlignment = Enum.TextXAlignment.Left,
-		Color = THEME.TextDim,
-	})
-	els.abilityText = Widgets.label(els.statusBar, "", {
-		LayoutOrder = 7,
-		Size = UDim2.new(1, 0, 0, 16),
-		Font = Enum.Font.Gotham,
-		XAlignment = Enum.TextXAlignment.Left,
-		Color = Color3.fromRGB(180, 200, 160),
-	})
+		TextSize = 13,
+		TextColor3 = Color3.fromRGB(180, 200, 160),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+	}, els.statusBar)
 
 	-- ===== Прогресс канала (центр) =====
 	els.channel = Widgets.make("Frame", {
@@ -332,8 +347,15 @@ function Hud.WireEvents()
 	ClientState.events.HealthChanged:Connect(Hud.UpdateHealth)
 	ClientState.events.InventoryChanged:Connect(Hud.UpdateInventory)
 	ClientState.events.StaminaChanged:Connect(function(value)
-		if els.staminaFill then
-			els.staminaFill.Size = UDim2.fromScale(math.clamp(value, 0, 1), 1)
+		value = math.clamp(value, 0, 1)
+		if els.stamFill then
+			els.stamFill.Size = UDim2.new(1, 0, 0, math.floor(value * 60))
+			els.stamText.Text = tostring(math.floor(value * 100))
+		end
+	end)
+	ClientState.events.MedkitChanged:Connect(function(count)
+		if els.medkitText then
+			els.medkitText.Text = ("Аптечки: %d\nЛКМ — перевязка (+40 HP)").format(count)
 		end
 	end)
 	ClientState.events.ChannelProgress:Connect(function(id, progress, text)
@@ -468,7 +490,7 @@ function Hud.UpdateMatchState(state, phaseText, timeLeft)
 end
 
 function Hud.UpdateBattery(charges, active, secondsLeft)
-	if not els.batteryText then
+	if not els.batFill then
 		return
 	end
 	local chargeMax = Config.Flashlight.ChargeSeconds or 120
@@ -486,31 +508,27 @@ function Hud.UpdateBattery(charges, active, secondsLeft)
 	else
 		color = Color3.fromRGB(190, 220, 170)
 	end
-	local text
-	if active then
-		text = string.format("Фонарь: %d%% · ещё %d зар.", math.floor(frac * 100), charges)
-	else
-		text = string.format("Фонарь: выключен · %d зар.", charges)
-	end
-	els.batteryText.Text = text
-	els.batteryText.TextColor3 = color
-	if els.battFill then
-		els.battFill.Size = UDim2.fromScale(frac, 1)
+	-- в круге показываем процент текущего заряда или число запасных зарядов
+	els.batText.Text = active and tostring(math.floor(frac * 100)) or tostring(charges)
+	els.batText.TextColor3 = color
+	if els.batFill then
+		els.batFill.Size = UDim2.new(1, 0, 0, math.floor(frac * 60))
 	end
 end
 
 function Hud.UpdateHealth(value)
-	if not els.healthFill then
+	if not els.hpFill then
 		return
 	end
 	value = math.clamp(value, 0, 1)
-	els.healthFill.Size = UDim2.fromScale(value, 1)
+	els.hpFill.Size = UDim2.new(1, 0, 0, math.floor(value * 60))
+	els.hpText.Text = tostring(math.floor(value * 100))
 	if value > 0.5 then
-		els.healthFill.BackgroundColor3 = Color3.fromRGB(150, 190, 120)
+		els.hpFill.BackgroundColor3 = Color3.fromRGB(196, 64, 52)
 	elseif value > 0.25 then
-		els.healthFill.BackgroundColor3 = Color3.fromRGB(220, 180, 90)
+		els.hpFill.BackgroundColor3 = Color3.fromRGB(210, 110, 60)
 	else
-		els.healthFill.BackgroundColor3 = Color3.fromRGB(210, 90, 80)
+		els.hpFill.BackgroundColor3 = Color3.fromRGB(220, 60, 50)
 	end
 end
 

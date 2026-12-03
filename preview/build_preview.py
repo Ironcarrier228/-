@@ -26,6 +26,8 @@ SOURCES = {
     "WORLD": "src/shared/World.luau",
     "CLASSES": "src/shared/Classes.luau",
     "LOBBY": "src/server/Build/Lobby.luau",
+    "FOREST": "src/server/Build/Forest.luau",
+    "LANDMARKS": "src/server/Build/Landmarks.luau",
 }
 
 
@@ -47,11 +49,25 @@ end
 -- ============ заглушки Roblox API ============
 local ALL = {}
 
+local metaStr = "{}"
+local function esc(s)
+	return tostring(s):gsub("\\", "\\\\"):gsub('"', '\\"')
+end
+
 local V3mt = {}
 V3mt.__index = V3mt
 function V3mt.new(x, y, z)
 	local v = setmetatable({ X = x, Y = y, Z = z }, V3mt)
 	v.Magnitude = math.sqrt(x * x + y * y + z * z)
+	local m = v.Magnitude
+	if m > 0 then
+		local u = { X = x / m, Y = y / m, Z = z / m, Magnitude = 1 }
+		setmetatable(u, V3mt)
+		u.Unit = u
+		v.Unit = u
+	else
+		v.Unit = v
+	end
 	return v
 end
 V3mt.__add = function(a, b)
@@ -138,7 +154,7 @@ Enum = {
 	Font = enumTable(),
 }
 
-UDim2 = { fromScale = function(a, b) return { a, b } end }
+UDim2 = { fromScale = function(a, b) return { a, b } end, fromOffset = function(a, b) return { a, b } end }
 
 local function newInstance(className)
 	local obj = {
@@ -224,15 +240,41 @@ local PropsMod = loadSrc(__PROPS_SRC__)
 script = { Parent = { Props = PropsMod } }
 require = function(x) return x end
 
-local LobbyMod = loadSrc(__LOBBY_SRC__)
-local parent = Instance.new("Folder")
-parent.Name = "Workspace"
-local result = LobbyMod.Build(parent)
+local MODE = "__MODE__"
+
+local result = nil
+if MODE == "map" then
+	local ForestMod = loadSrc(__FOREST_SRC__)
+	local LandmarksMod = loadSrc(__LANDMARKS_SRC__)
+	local mapFolder = Instance.new("Folder")
+	mapFolder.Name = "Map"
+	local envRng = Random.new(777)
+	local errs = {}
+	local ok1, e1 = pcall(ForestMod.Populate, mapFolder, envRng, 360)
+	if not ok1 then
+		errs[#errs + 1] = "forest.populate: " .. tostring(e1)
+	end
+	local ok2, e2 = pcall(ForestMod.BorderWalls, mapFolder, envRng)
+	if not ok2 then
+		errs[#errs + 1] = "forest.borderwalls: " .. tostring(e2)
+	end
+	local ok3, e3 = pcall(LandmarksMod.BuildAll, mapFolder, envRng)
+	if not ok3 then
+		errs[#errs + 1] = "landmarks.buildall: " .. tostring(e3)
+	end
+	local t = {}
+	for _, e in ipairs(errs) do
+		t[#t + 1] = '"' .. esc(e) .. '"'
+	end
+	metaStr = '{"errors":[' .. table.concat(t, ",") .. "]}"
+else
+	local LobbyMod = loadSrc(__LOBBY_SRC__)
+	local parent = Instance.new("Folder")
+	parent.Name = "Workspace"
+	result = LobbyMod.Build(parent)
+end
 
 -- ============ выгрузка геометрии ============
-local function esc(s)
-	return tostring(s):gsub("\\", "\\\\"):gsub('"', '\\"')
-end
 local function num(n) return string.format("%.4f", n) end
 local function v3json(v)
 	return string.format("[%.3f,%.3f,%.3f]", v.X, v.Y, v.Z)
@@ -266,7 +308,6 @@ for _, obj in ipairs(ALL) do
 			v3json(pos), col.R, col.G, col.B, obj.Range or 18, obj.Brightness or 0.7)
 	end
 end
-local metaStr = "{}"
 if result and result.standPositions then
 	local t = {}
 	for id, p in pairs(result.standPositions) do
@@ -293,29 +334,39 @@ def main() -> int:
         with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
             srcs[key] = f.read()
 
-    harness = HARNESS
-    for key in ("WORLD", "CLASSES", "PROPS", "LOBBY"):
-        harness = harness.replace(f"__{key}_SRC__", luau_string(srcs[key]))
-
-    harness_path = os.path.join(GEN, "harness.luau")
-    with open(harness_path, "w", encoding="utf-8") as f:
-        f.write(harness)
+    harness_base = HARNESS
+    for key in ("WORLD", "CLASSES", "PROPS", "LOBBY", "FOREST", "LANDMARKS"):
+        harness_base = harness_base.replace(f"__{key}_SRC__", luau_string(srcs[key]))
 
     if not os.path.exists(LUAU_CLI):
         print(f"luau CLI not found at {LUAU_CLI}", file=sys.stderr)
         return 1
 
-    proc = subprocess.run([LUAU_CLI, harness_path], capture_output=True, text=True, timeout=120)
-    if proc.returncode != 0:
-        print(proc.stdout[-4000:], file=sys.stderr)
-        print(proc.stderr[-4000:], file=sys.stderr)
-        return proc.returncode
-
-    out_path = os.path.join(ROOT, "preview", "lobby.json")
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write(proc.stdout.strip() + "\n")
-    print(f"wrote {out_path} ({len(proc.stdout)} bytes)")
-    return 0
+    rc = 0
+    for mode in ("lobby", "map"):
+        harness_path = os.path.join(GEN, f"harness_{mode}.luau")
+        with open(harness_path, "w", encoding="utf-8") as f:
+            f.write(harness_base.replace("__MODE__", mode))
+        proc = subprocess.run(
+            [LUAU_CLI, harness_path], capture_output=True, text=True, timeout=300)
+        if proc.returncode != 0:
+            print(proc.stdout[-4000:], file=sys.stderr)
+            print(proc.stderr[-4000:], file=sys.stderr)
+            return proc.returncode
+        out_path = os.path.join(ROOT, "preview", f"{mode}.json")
+        with open(out_path, "w", encoding="utf-8") as f:
+            f.write(proc.stdout.strip() + "\n")
+        print(f"wrote {out_path} ({len(proc.stdout)} bytes)")
+        if mode == "map":
+            import json as _json
+            try:
+                errs = _json.loads(proc.stdout).get("meta", {}).get("errors", [])
+            except Exception:
+                errs = ["< unparsable json >"]
+            for e in errs:
+                print("MAP BUILD ERROR:", e, file=sys.stderr)
+                rc = 1
+    return rc
 
 
 if __name__ == "__main__":
