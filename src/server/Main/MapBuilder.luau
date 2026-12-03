@@ -1736,6 +1736,135 @@ local function buildLobby(root)
 end
 
 -- ===================== park =====================
+-- ===================== трава =====================
+-- v0.8: кустики травы — по две скрещенные тонкие пластины, случайный наклон,
+-- поворот и оттенок. Расставляются вдоль обочин троп, редко по открытым лугам
+-- парка и вокруг станции. Исключения: болото, площадь перед дверью, само здание
+-- станции, коридор дороги и поляны у ключевых локаций. Кустики ничего не
+-- блокируют: CanCollide/CanQuery/CanTouch выключены, тени нет — безопасно
+-- для рейкастов, промптов и мобильной производительности.
+local GRASS_TONES = {
+	Color3.fromRGB(56, 90, 46),
+	Color3.fromRGB(70, 104, 52),
+	Color3.fromRGB(84, 116, 58),
+	Color3.fromRGB(62, 86, 44),
+}
+local GRASS_SKIP_CIRCLES = {
+	{ x = -185, z = -120, r = 105 }, -- болото
+	{ x = -150, z = 170, r = 20 },   -- лагерь
+	{ x = 210, z = -130, r = 20 },   -- вышка
+	{ x = -332, z = 48, r = 20 },    -- деревня
+	{ x = -320, z = -245, r = 18 },  -- пещера
+	{ x = 96, z = 78, r = 12 },      -- генератор
+}
+-- минимальное расстояние от точки до ломаной (для коридора дороги)
+local function distToPolyline(x, z, pts)
+	local best = math.huge
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		local dx, dz = b.X - a.X, b.Z - a.Z
+		local len2 = dx * dx + dz * dz
+		local t = 0
+		if len2 > 0 then
+			t = math.clamp(((x - a.X) * dx + (z - a.Z) * dz) / len2, 0, 1)
+		end
+		local px, pz = a.X + dx * t, a.Z + dz * t
+		local d = math.sqrt((x - px) * (x - px) + (z - pz) * (z - pz))
+		if d < best then
+			best = d
+		end
+	end
+	return best
+end
+local function grassBlocked(x, z)
+	for _, c in ipairs(GRASS_SKIP_CIRCLES) do
+		local dx, dz = x - c.x, z - c.z
+		if dx * dx + dz * dz < c.r * c.r then
+			return true
+		end
+	end
+	-- асфальтовая дорога (весь коридор + отход)
+	if distToPolyline(x, z, Config.Trails.road) < 8.5 then
+		return true
+	end
+	-- ночная площадь перед дверью станции
+	if x > -135 and x < 135 and z > 1400 and z < 1610 then
+		return true
+	end
+	-- само здание станции
+	if x > -42 and x < 42 and z > 1371 and z < 1429 then
+		return true
+	end
+	return false
+end
+local function scatterGrass(parent)
+	local g = folder("Grass", parent)
+	local count = 0
+	local function tuft(x, z, scale)
+		if grassBlocked(x, z) then
+			return
+		end
+		count += 1
+		local y = groundY(x, z)
+		local tone = GRASS_TONES[rng:NextInteger(1, #GRASS_TONES)]
+		for _, cross in ipairs({ 0, math.rad(90) }) do
+			local h = rng:NextNumber(1.1, 2.0) * scale
+			local w = rng:NextNumber(0.9, 1.5) * scale
+			local lean = rng:NextNumber(-0.14, 0.14)
+			deco(part({
+				Name = "GrassTuft",
+				Size = Vector3.new(w, h, 0.12),
+				CFrame = CFrame.new(x, y + h / 2 - 0.12, z)
+					* CFrame.Angles(lean, rng:NextNumber(0, math.pi * 2) + cross, lean * 0.6),
+				Color = tone,
+				Material = M_LEAF,
+			}, g))
+		end
+	end
+	-- 1) обочины троп: кустик с вероятностью 55% на каждой 10-студовой точке,
+	--    смещение от края тропы 1.5-6 studs в обе стороны
+	local T = Config.Trails
+	for _, entry in ipairs({ { T.road, 12 }, { T.toCamp, 7 }, { T.toTower, 7 }, { T.toSwamp, 7 },
+		{ T.detour, 7 }, { T.toCave, 7 }, { T.caveDetour, 7 }, { T.oldRoad, 7 }, { T.toVillage, 7 } }) do
+		local pts, w = entry[1], entry[2]
+		for i = 1, #pts - 1 do
+			local a, b = pts[i], pts[i + 1]
+			local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+			local dist = flat.Magnitude
+			if dist > 0.01 then
+				local dir = flat / dist
+				local side = Vector3.new(-dir.Z, 0, dir.X)
+				local steps = math.max(math.floor(dist / 10), 1)
+				for s = 0, steps do
+					if rng:NextNumber() < 0.55 then
+						local p = a:Lerp(b, s / steps)
+						for _, sgn in ipairs({ -1, 1 }) do
+							if rng:NextNumber() < 0.5 then
+								local off = w / 2 + 1.5 + rng:NextNumber(0, 4.5)
+								tuft(p.X + side.X * off * sgn, p.Z + side.Z * off * sgn, rng:NextNumber(0.8, 1.2))
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	-- 2) редкий равномерный посев по открытым лугам
+	local function field(x0, x1, z0, z1, step, chance)
+		for x = x0, x1, step do
+			for z = z0, z1, step do
+				if rng:NextNumber() < chance then
+					tuft(x + rng:NextNumber(-step / 2, step / 2), z + rng:NextNumber(-step / 2, step / 2), rng:NextNumber(0.75, 1.25))
+				end
+			end
+		end
+	end
+	field(-430, 430, -430, 292, 34, 0.4)    -- луга внутри забора
+	field(-55, 55, 306, 438, 30, 0.3)       -- у обочин за воротами
+	field(-150, 210, 1252, 1528, 30, 0.4)   -- луг вокруг станции (площадь и здание исключены)
+	return count
+end
+
 function MapBuilder.build()
 	setupLighting()
 	local root = folder("Map", workspace)
@@ -2412,6 +2541,8 @@ function MapBuilder.build()
 
 	-- folders for runtime objects
 	map.items = folder("Items", root)
+	-- трава: кустики вдоль троп и по лугам (после всех зон и построек)
+	scatterGrass(root)
 	map.tracks = folder("Tracks", root)
 	map.markers = folder("Markers", root)
 
