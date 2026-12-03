@@ -14,6 +14,7 @@ local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientSt
 
 local UIManager = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("UIManager"))
 local Hud = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("Hud"))
+local MapOverlay = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("MapOverlay"))
 local Menu = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("Menu"))
 local MobileControls = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("MobileControls"))
 local InputManager = require(Shared:WaitForChild("Client"):WaitForChild("Input"):WaitForChild("InputManager"))
@@ -39,6 +40,7 @@ end
 -- ===== Инициализация модулей =====
 Hud.Init(screenGui)
 Menu.Init(screenGui)
+MapOverlay.Init(screenGui)
 InputManager.Init()
 CameraController.Init()
 MobileControls.Init(screenGui)

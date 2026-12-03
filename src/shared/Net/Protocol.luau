@@ -37,6 +37,12 @@ Protocol.ClientToServer = {
 			return isBool(a[1])
 		end,
 	},
+	JoinRoom = {
+		rate = { capacity = 3, refill = 1 },
+		validate = function(a)
+			return type(a[1]) == "number" and a[1] >= 1 and a[1] <= 5 and a[1] % 1 == 0
+		end,
+	},
 	SelectClass = {
 		rate = { capacity = 6, refill = 1 },
 		validate = function(a)

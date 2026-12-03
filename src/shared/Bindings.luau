@@ -82,6 +82,14 @@ Bindings.Actions = {
 		rebindingEnabled = true,
 		description = "Поднять/вылечить ближайшего повернутого товарища или вылечиться.",
 	},
+	{
+		id = "map",
+		name = "Карта парка",
+		defaultKey = Enum.KeyCode.M,
+		mode = "press",
+		rebindingEnabled = true,
+		description = "Полноэкранная карта парка: зоны, тропы, ориентиры и ваше место.",
+	},
 }
 
 Bindings.ById = {}

@@ -155,6 +155,10 @@ ctx.bindRemote("SetReady", function(player, ready)
 	LobbyService.OnSetReady(player, ready)
 end)
 
+ctx.bindRemote("JoinRoom", function(player, roomId)
+	MatchService.JoinRoom(player, roomId)
+end)
+
 ctx.bindRemote("SelectClass", function(player, classId)
 	LobbyService.OnSelectClass(player, classId)
 end)

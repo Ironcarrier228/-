@@ -72,14 +72,82 @@ function MatchService.EnsureLobbyState()
 	end
 end
 
+-- ===== Комнаты (1..5): группа игроков лобби, стартующая свой матч =====
+local rooms = {}
+for i = 1, 5 do
+	rooms[i] = { players = {} }
+end
+
+function MatchService.RoomOf(player)
+	for id, room in pairs(rooms) do
+		if room.players[player] then
+			return id
+		end
+	end
+	return 1
+end
+
+function MatchService.JoinRoom(player, id)
+	if type(id) ~= "number" or id < 1 or id > #rooms or id % 1 ~= 0 then
+		return false
+	end
+	for _, room in pairs(rooms) do
+		room.players[player] = nil
+	end
+	rooms[id].players[player] = true
+	if ctx and ctx.services.Lobby then
+		ctx.services.Lobby.BroadcastLobby()
+	end
+	return true
+end
+
+function MatchService.RoomPlayers(id)
+	local list = {}
+	local room = rooms[id]
+	if not room then
+		return list
+	end
+	for player in pairs(room.players) do
+		if player.Parent then
+			list[#list + 1] = player
+		else
+			room.players[player] = nil
+		end
+	end
+	return list
+end
+
+function MatchService.RoomCounts()
+	local t = {}
+	for id, room in pairs(rooms) do
+		local n = 0
+		for player in pairs(room.players) do
+			if player.Parent then
+				n += 1
+			else
+				room.players[player] = nil
+			end
+		end
+		t[id] = n
+	end
+	return t
+end
+
+function MatchService.ForgetPlayer(player)
+	for _, room in pairs(rooms) do
+		room.players[player] = nil
+	end
+end
+
 -- ===== Countdown =====
-function MatchService.StartCountdown(extraSeconds)
+function MatchService.StartCountdown(extraSeconds, roomId)
 	if MatchService.GetState() ~= "Lobby" then
 		return
 	end
 	MatchService.EnsureLobbyState()
 	local match = ctx.match
 	match.state = "Countdown"
+	match.pendingRoom = roomId or match.pendingRoom or 1
 
 	local countdown = Config.Match.CountdownSeconds + (extraSeconds or 0)
 	MatchService.BroadcastState(countdown)
@@ -127,10 +195,12 @@ function MatchService.StartMatch()
 	ctx.match = match
 	elapsed = 0
 
-	Log.Info("match.start", "Match started, seed=%d, players=%d", match.seed, Players.NumPlayers)
+	-- игроки запущенной комнаты и их классы
+	local roomId = match.pendingRoom or 1
+	local roomPlayers = MatchService.RoomPlayers(roomId)
+	Log.Info("match.start", "Match started, seed=%d, room=%d, players=%d", match.seed, roomId, #roomPlayers)
 
-	-- соберём игроков лобби и их классы
-	for _, player in ipairs(Players:GetPlayers()) do
+	for _, player in ipairs(roomPlayers) do
 		local profile = ctx.services.Data.Get(player)
 		local classId = profile and profile.equippedClass or nil
 		local classDef = Classes.Get(classId)
@@ -514,7 +584,23 @@ function MatchService.BroadcastState(timeLeft)
 	elseif state == "Results" then
 		phaseText = "Матч завершён"
 	end
-	ctx.remotes.MatchState:FireClients(state, phaseText, math.floor(timeLeft or 0))
+	-- во время матча состояние получают только игроки запущенной комнаты:
+	-- остальные комнаты остаются в лобби-состоянии клиента
+	local audience = nil
+	local match = ctx.match
+	if (state == "Countdown" or state == "Running" or state == "Results")
+		and match and match.pendingRoom then
+		audience = MatchService.RoomPlayers(match.pendingRoom)
+	end
+	if audience then
+		for _, player in ipairs(audience) do
+			if player.Parent then
+				ctx.remotes.MatchState:FireClient(player, state, phaseText, math.floor(timeLeft or 0))
+			end
+		end
+	else
+		ctx.remotes.MatchState:FireClients(state, phaseText, math.floor(timeLeft or 0))
+	end
 end
 
 function MatchService.BroadcastToast(player, text, kind, duration)

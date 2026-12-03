@@ -78,10 +78,14 @@ function MapService.BuildWorld()
 	world.model = mapFolder
 	world.folder = worldFolder
 
-	-- Лобби
-	local lobby = LobbyBuild.Build(lobbyFolder)
+	-- Лобби (pcall: один сбой пропа не должен съедать всю локацию)
+	local okLobby, lobby = pcall(LobbyBuild.Build, lobbyFolder)
+	if not okLobby then
+		Log.Warn("map.lobby", "lobby build failed: %s", tostring(lobby))
+		lobby = { updatables = {}, standPositions = {} }
+	end
 	world.lobby = lobby
-	for _, fn in ipairs(lobby.updatables) do
+	for _, fn in ipairs(lobby.updatables or {}) do
 		table.insert(world.updatables, fn)
 	end
 

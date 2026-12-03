@@ -19,6 +19,7 @@ local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientSt
 local Bindings = require(Shared:WaitForChild("Bindings"))
 local Classes = require(Shared:WaitForChild("Classes"))
 local Signal = require(Shared:WaitForChild("Util"):WaitForChild("Signal"))
+local MapOverlay = require(Shared:WaitForChild("Client"):WaitForChild("UI"):WaitForChild("MapOverlay"))
 
 local InputManager = {}
 
@@ -157,6 +158,15 @@ end
 -- ===== Бинды =====
 local function keyFor(actionId)
 	return ClientState.GetBinding(actionId)
+end
+
+handlers.map = function(state)
+	if isBlocked() then
+		return
+	end
+	if state == Enum.UserInputState.Begin then
+		MapOverlay.Toggle()
+	end
 end
 
 local function gamepadFor(actionId)

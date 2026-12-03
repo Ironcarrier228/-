@@ -109,10 +109,11 @@ function LobbyService.OnSetReady(player, ready)
 
 	LobbyService.BroadcastLobby()
 
-	-- все готовы — быстрый старт
-	if LobbyService.AllReady() then
+	-- вся комната готова — быстрый старт её матча
+	local roomId = ctx.services.Match.RoomOf(player)
+	if LobbyService.RoomAllReady(roomId) then
 		if ctx.services.Match.GetState() == "Lobby" then
-			ctx.services.Match.StartCountdown(6)
+			ctx.services.Match.StartCountdown(6, roomId)
 		end
 	end
 end
@@ -127,6 +128,20 @@ function LobbyService.AllReady()
 		end
 	end
 	return count >= Config.Match.MinPlayers and readyCount == count
+end
+
+-- Комната готова: есть игроки (не меньше MinPlayers) и все её члены готовы
+function LobbyService.RoomAllReady(roomId)
+	local members = ctx.services.Match.RoomPlayers(roomId)
+	if #members < Config.Match.MinPlayers then
+		return false
+	end
+	for _, player in ipairs(members) do
+		if not lobby.ready[player] then
+			return false
+		end
+	end
+	return true
 end
 
 -- Фоновая проверка: старт по таймауту ожидания, если все готовы не собираются.
@@ -144,20 +159,29 @@ function LobbyService.Update(dt)
 		return
 	end
 
+	-- каждая комната со всей готовой командой стартует отдельно
+	for roomId = 1, 5 do
+		if LobbyService.RoomAllReady(roomId) then
+			ctx.services.Match.StartCountdown(3, roomId)
+			return
+		end
+	end
+
 	local readyCount = 0
 	for _, player in ipairs(Players:GetPlayers()) do
 		if lobby.ready[player] then
 			readyCount += 1
 		end
 	end
-
 	if readyCount == 0 then
 		lobby.firstReadyAt = 0
 		return
 	end
 	lobby.firstReadyAt = lobby.firstReadyAt or os.clock()
 	if os.clock() - lobby.firstReadyAt >= Config.Match.MaxLobbyWaitSeconds then
-		ctx.services.Match.StartCountdown(3)
+		-- запасной путь: стартует комната первого готового игрока
+		local roomId = ctx.services.Match.RoomOf(Players:GetPlayers()[1])
+		ctx.services.Match.StartCountdown(3, roomId)
 	end
 end
 
@@ -195,10 +219,12 @@ function LobbyService.BroadcastLobby()
 			name = player.Name,
 			ready = lobby.ready[player] == true,
 			classId = (profile and profile.equippedClass) or Classes.FreeId,
+			room = ctx.services.Match and ctx.services.Match.RoomOf(player) or 1,
 		}
 	end
+	local counts = ctx.services.Match and ctx.services.Match.RoomCounts() or nil
 	if ctx.remotes.LobbyUpdate then
-		ctx.remotes.LobbyUpdate:FireClients(list)
+		ctx.remotes.LobbyUpdate:FireClients(list, counts)
 	end
 end
 
@@ -218,6 +244,9 @@ end
 function LobbyService.OnPlayerRemoving(player)
 	lobby.ready[player] = nil
 	lobby.firstReadyAt = nil
+	if ctx.services.Match and ctx.services.Match.ForgetPlayer then
+		ctx.services.Match.ForgetPlayer(player)
+	end
 	LobbyService.BroadcastLobby()
 end
 

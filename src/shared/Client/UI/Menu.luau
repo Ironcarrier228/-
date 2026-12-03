@@ -644,6 +644,30 @@ function Menu.SetupLobbyHud()
 		end
 	end)
 
+	-- Комнаты 1-5: группы лобби, каждая комната стартует свой матч
+	local Players = game:GetService("Players")
+	local roomRow = Widgets.make("Frame", {
+		Name = "RoomRow",
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundTransparency = 1,
+	}, panel)
+	Widgets.make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, roomRow)
+	local roomBtns = {}
+	for id = 1, 5 do
+		local btn = Widgets.button(roomRow, tostring(id), {
+			Size = UDim2.new(0, 52, 0, 32),
+		})
+		btn.LayoutOrder = id
+		btn.MouseButton1Click:Connect(function()
+			ClientState.Fire("JoinRoom", id)
+		end)
+		roomBtns[id] = btn
+	end
+
 	local readyBtn = Widgets.button(panel, "Готов", {
 		Size = UDim2.new(0, 110, 0, 36),
 		Height = 36,
@@ -659,6 +683,20 @@ function Menu.SetupLobbyHud()
 			local ready = ClientState.IsReady()
 			readyBtn.Text = ready and "Отменить" or "Готов"
 			readyBtn.BackgroundColor3 = ready and THEME.Accent or THEME.BgLight
+
+			local list = ClientState.lobbyPlayers or {}
+			local counts = {}
+			local myRoom = 1
+			for _, p in ipairs(list) do
+				counts[p.room or 1] = (counts[p.room or 1] or 0) + 1
+				if p.name == Players.LocalPlayer.Name then
+					myRoom = p.room or 1
+				end
+			end
+			for id = 1, 5 do
+				roomBtns[id].Text = string.format("%d · %d", id, counts[id] or 0)
+				roomBtns[id].BackgroundColor3 = (id == myRoom) and THEME.Accent or THEME.BgLight
+			end
 		end
 	end
 
