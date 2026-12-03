@@ -10,6 +10,8 @@
 ```
 BlackBor_v0.8 (1).rbxlx   — исходный файл плейса (источник правды)
 default.project.json      — дерево Rojo, повторяющее плейс 1-в-1
+tools/rojo.exe            — настоящий rojo 7.3.0 (Windows x86_64, MPL-2.0)
+tools/rojo_build.py       — мини-сборщик плейса на Python (работает без rojo)
 src/
   replicated-first/
     TitleScreen.client.luau   — заставка: чёрный экран, красный заголовок,
@@ -38,14 +40,25 @@ src/
 
 ## Как запустить
 
-**Вариант 1 — без Rojo.** Откройте `BlackBor_v0.8 (1).rbxlx` напрямую в Roblox Studio.
+**Вариант 1 — без сборки.** Откройте `BlackBor_v0.8 (1).rbxlx` напрямую в Roblox Studio.
 
-**Вариант 2 — из репозитория (Rojo).**
+**Вариант 2 — rojo из репозитория (Windows x86_64).**
+В `tools/rojo.exe` лежит настоящий rojo **7.3.0** (лицензия MPL-2.0, исходники:
+[github.com/rojo-rbx/rojo](https://github.com/rojo-rbx/rojo)):
 ```
-rojo serve default.project.json   # затем в Studio: Connect
-# или
-rojo build default.project.json -o blackbor.rbxlx
+tools\rojo.exe serve default.project.json     # затем в Studio: Connect
+tools\rojo.exe build default.project.json -o blackbor.rbxlx
 ```
+
+**Вариант 3 — вообще без rojo.** `tools/rojo_build.py` — минимальный сборщик на Python,
+который собирает тот же плейс из `default.project.json` (нужен только Python 3):
+```
+python3 tools/rojo_build.py -o blackbor.rbxlx
+```
+
+**Вариант 4 — настоящий rojo для Linux/macOS/свежей версии.** Скачайте с
+[страницы релизов](https://github.com/rojo-rbx/rojo/releases) и используйте те же команды
+(`rojo serve` / `rojo build`).
 
 ## Важно
 
