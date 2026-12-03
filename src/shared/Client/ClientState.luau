@@ -205,6 +205,15 @@ function ClientState.GetBinding(actionId)
 	return ClientState.bindings[actionId] or Bindings.ById[actionId].defaultKey
 end
 
+function ClientState.IsReady()
+	for _, p in ipairs(ClientState.lobbyPlayers) do
+		if p.name == ClientState.player.Name then
+			return p.ready == true
+		end
+	end
+	return false
+end
+
 function ClientState.IsInMatch()
 	return ClientState.matchState == "Running" or ClientState.matchState == "Countdown"
 end

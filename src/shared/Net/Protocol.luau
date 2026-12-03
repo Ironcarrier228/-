@@ -133,7 +133,7 @@ Protocol.ClientToServer = {
 -- Здесь только имена и задокументированные схемы (валидация на клиенте — косметическая).
 Protocol.ServerToClient = {
 	ProfileUpdate = "currency:number, tokens:number, ownedClasses:table, equippedClass:string?, settings:table, bindings:table, stats:table",
-	LobbyUpdate = "players:{ {name, ready:boolean, classId:string, downed:boolean} }",
+	LobbyUpdate = "players:{ {name:string, ready:boolean, classId:string} }",
 	MatchState = "state:string, phaseText:string, timeLeft:number",
 	QuestsUpdate = "quests:table",
 	Toast = "text:string, kind:string, duration:number?",
@@ -146,8 +146,8 @@ Protocol.ServerToClient = {
 	EndingResult = "endingId:string, rewardLines:table, totals:table",
 	ChannelProgress = "channelId:string, progress:number, text:string",
 	ChannelEnd = "channelId:string, success:boolean",
-	DownedState = "downed:boolean, bleedoutLeft:number",
-	ObjectiveUpdate = "objectiveId:string?, bearingDeg:number?, distanceStuds:number?",
+	DownedState = "player:Player, downed:boolean, bleedoutLeft:number",
+	ObjectiveUpdate = "label:string?, bearingDeg:number?, distance:number?",
 	OpenMenu = "menu:string",
 }
 

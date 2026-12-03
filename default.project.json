@@ -21,10 +21,6 @@
 				"BlackBor": {
 					"$path": "src/client"
 				}
-			},
-			"StarterCharacterScripts": {
-				"$className": "StarterCharacterScripts",
-				"$path": "src/character"
 			}
 		}
 	}

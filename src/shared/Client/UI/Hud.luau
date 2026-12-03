@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("BlackBor")
 local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientState"))
 local Widgets = require(script.Parent.Widgets)
 local Signals = require(Shared:WaitForChild("Signals"))
+local Classes = require(Shared:WaitForChild("Classes"))
 
 local Hud = {}
 
@@ -148,6 +149,12 @@ function Hud.Init(parentGui)
 		Font = Enum.Font.Gotham,
 		XAlignment = Enum.TextXAlignment.Center,
 		Color = THEME.TextDim,
+	})
+	els.abilityText = Widgets.label(els.statusBar, "", {
+		Size = UDim2.new(1, 0, 0, 16),
+		Font = Enum.Font.Gotham,
+		XAlignment = Enum.TextXAlignment.Center,
+		Color = Color3.fromRGB(180, 200, 160),
 	})
 	-- выносливость
 	els.staminaTrack = Widgets.make("Frame", {
@@ -439,6 +446,23 @@ function Hud.UpdateInventory(items)
 		return
 	end
 	els.medkitText.Text = "Аптечки: " .. tostring(items and items.medkit or 0)
+	Hud.UpdateAbilityHint()
+end
+
+function Hud.UpdateAbilityHint()
+	if not els.abilityText then
+		return
+	end
+	local profile = ClientState.profile or {}
+	local classId = profile.equippedClass
+	if classId then
+		local classDef = Classes.Get(classId)
+		if classDef.ability then
+			els.abilityText.Text = "Способность [G]: " .. classDef.ability.name
+			return
+		end
+	end
+	els.abilityText.Text = ""
 end
 
 function Hud.OnDowned(targetPlayer, downed, bleedoutLeft)

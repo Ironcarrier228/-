@@ -5,7 +5,7 @@
 	(поваленные деревья) при старте матча.
 
 	Земля: Terrain FillBlock — дешёвая операция региона (без millions voxel writes),
-	безопасна для телефонов. Холмы можно досculptить в Studio при желании —
+	безопасна для телефонов. Холмы можно доработать в Studio при желании —
 	код мира от этого не зависит (все ориентиры стоят на y=0).
 ]]
 
@@ -158,7 +158,7 @@ function MapService.ApplyMatchRandomization(ctx)
 		table.insert(chosen, { pos = pos, model = part })
 	end
 	ctx.match.blockages = chosen
-	-- возвращаем список в исходnik (на следующий матч он будет заново)
+	-- возвращаем список обратно (на следующий матч он будет заново)
 	for _, c in ipairs(chosen) do
 		table.insert(spots, c.pos)
 	end

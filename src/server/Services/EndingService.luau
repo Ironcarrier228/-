@@ -353,7 +353,7 @@ function EndingService.Resolve(endingId, byPlayer, reason)
 
 	ctx.services.Match.FinishMatch(endingId, byPlayer)
 
-	-- эпilogue+награды клиенту
+	-- эпилог + награды клиенту
 	local lines, totals = ctx.services.Match.GetRewardLines()
 	for player in pairs(ctx.match.players) do
 		if ctx.remotes.EndingResult and player.Parent then

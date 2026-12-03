@@ -17,6 +17,7 @@ local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientSt
 local InputManager = require(Shared:WaitForChild("Client"):WaitForChild("Input"):WaitForChild("InputManager"))
 local Widgets = require(script.Parent.Widgets)
 local Signals = require(Shared:WaitForChild("Signals"))
+local Classes = require(Shared:WaitForChild("Classes"))
 
 local MobileControls = {}
 
@@ -193,6 +194,32 @@ function MobileControls.Init(parentGui)
 		UDim2.new(1, -30, 1, -390), THEME.BgLight, function()
 			InputManager.ToggleShiftLock()
 		end)
+
+	-- способность класса (подпись обновляется при смене профиля)
+	local abilityBtn = makeButton(root, "СПОСОБНОСТЬ", UDim2.fromOffset(84, 84),
+		UDim2.new(1, -224, 1, -110), THEME.BgLight, function()
+			local profile = ClientState.profile or {}
+			local classId = profile.equippedClass
+			if classId then
+				local classDef = Classes.Get(classId)
+				if classDef.ability then
+					ClientState.Fire("ActivateAbility", classDef.ability.id)
+				end
+			end
+		end)
+	ClientState.events.ProfileUpdated:Connect(function()
+		local profile = ClientState.profile or {}
+		local classId = profile.equippedClass
+		local name = ""
+		if classId then
+			local classDef = Classes.Get(classId)
+			if classDef.ability then
+				name = classDef.ability.name
+			end
+		end
+		abilityBtn.Text = name ~= "" and name or "СПОСОБНОСТЬ"
+		abilityBtn.Visible = name ~= ""
+	end)
 
 	-- колесо сигналов
 	local signalWheel = MobileControls.BuildSignalWheel(root)

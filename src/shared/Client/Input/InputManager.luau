@@ -17,6 +17,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local Shared = ReplicatedStorage:WaitForChild("BlackBor")
 local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientState"))
 local Bindings = require(Shared:WaitForChild("Bindings"))
+local Classes = require(Shared:WaitForChild("Classes"))
 local Signal = require(Shared:WaitForChild("Util"):WaitForChild("Signal"))
 
 local InputManager = {}
@@ -87,6 +88,22 @@ handlers.signals = function(state)
 	end
 	if state == Enum.UserInputState.Begin then
 		InputManager.ActionBegan:Fire("signals")
+	end
+end
+
+handlers.ability = function(state)
+	if isBlocked() then
+		return
+	end
+	if state == Enum.UserInputState.Begin then
+		local profile = ClientState.profile or {}
+		local classId = profile.equippedClass
+		if classId then
+			local classDef = Classes.Get(classId)
+			if classDef.ability then
+				ClientState.Fire("ActivateAbility", classDef.ability.id)
+			end
+		end
 	end
 end
 

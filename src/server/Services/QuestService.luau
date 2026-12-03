@@ -60,7 +60,10 @@ function QuestService.StartMatch()
 	QuestService.Broadcast()
 end
 
+local darkRoomWarned = {} -- [player] = { [roomId] = true }
+
 function QuestService.StopMatch()
+	darkRoomWarned = {}
 	if state and state.generatorPrompt then
 		state.generatorPrompt:Destroy()
 	end
@@ -143,6 +146,45 @@ function QuestService.OnGeneratorAttempt(player)
 end
 
 -- ===== Проверка близости: бункер открыт, машина достигнута =====
+-- Предупреждение о тёмном помещении: короткая атмосферная реплика +
+-- лёгкий рост интереса (лес чувствует, что пришёл в его комнату).
+
+local DARK_ROOMS = {
+	{ id = "bunker", radius = 22, text = "Ступени вниз уходят в темноту. Возьми фонарь — но помни, чем больше света, тем лес заметнее." },
+	{ id = "attic", radius = 16, text = "Сквозь доски тянет холодом. На чердаке темно, и пыли здесь не место." },
+	{ id = "warehouse", radius = 18, text = "Внутри лесопилки сумрачно даже днём. Станки молчат, но бор — нет." },
+}
+
+function QuestService.CheckDarkRoomWarning(player, position)
+	if not (ctx.match and ctx.match.state == "Running") then
+		return
+	end
+	local warned = darkRoomWarned[player]
+	if not warned then
+		warned = {}
+		darkRoomWarned[player] = warned
+	end
+	local spots = ctx.world and ctx.world.spots
+	if not spots then
+		return
+	end
+	local roomAnchors = {
+		bunker = ctx.world.interact and ctx.world.interact.bunker and ctx.world.interact.bunker.pos,
+		attic = spots["village.attic"] and spots["village.attic"].pos,
+		warehouse = spots["sawmill.warehouse"] and spots["sawmill.warehouse"].pos,
+	}
+	for _, room in ipairs(DARK_ROOMS) do
+		local anchor = roomAnchors[room.id]
+		if anchor and not warned[room.id] then
+			if (position - anchor).Magnitude < room.radius then
+				warned[room.id] = true
+				ctx.services.Match.BroadcastToast(player, room.text, "warn", 6)
+				ctx.services.Threat.Add(4)
+			end
+		end
+	end
+end
+
 function QuestService.CheckProximity(player)
 	if not (ctx.match and ctx.match.state == "Running" and state) then
 		return
@@ -164,6 +206,9 @@ function QuestService.CheckProximity(player)
 			ctx.services.Match.BroadcastToast(player, "Бетонный короб за соснами... Это бункер архива. Внутри тихо.", "lore", 6)
 		end
 	end
+
+	-- Тёмные комнаты: атмосферное предупреждение заранее (один раз на игрока).
+	QuestService.CheckDarkRoomWarning(player, hrp.Position)
 
 	if ctx.match.flags.carReady and not ps.boarded then
 		local car = interact.car

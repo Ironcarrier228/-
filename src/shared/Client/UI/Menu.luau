@@ -18,6 +18,8 @@ local Bindings = require(Shared:WaitForChild("Bindings"))
 local Classes = require(Shared:WaitForChild("Classes"))
 local Config = require(Shared:WaitForChild("Config"))
 local Endings = require(Shared:WaitForChild("Endings"))
+local Signals = require(Shared:WaitForChild("Signals"))
+local UserInputService = game:GetService("UserInputService")
 
 local Menu = {}
 
@@ -453,9 +455,7 @@ function Menu.SetupTeam()
 	})
 	local readyBtn = Widgets.button(list, "Готов", { Size = UDim2.new(1, 0, 0, 40) })
 	readyBtn.MouseButton1Click:Connect(function()
-		local profile = getProfile()
-		ClientState.Fire("SetReady", not (profile.isReady))
-		readyBtn.Text = profile.isReady and "Отменить готовность" or "Готов"
+		ClientState.Fire("SetReady", not ClientState.IsReady())
 	end)
 
 	local classBtn = Widgets.button(list, "Класс: —", { Size = UDim2.new(1, 0, 0, 40) })
@@ -486,6 +486,7 @@ function Menu.SetupTeam()
 		readyBtn.Visible = inLobby
 		classBtn.Visible = inLobby
 		statusLabel.Text = inLobby and "Соберитесь у стойки классов. Все готовы — старт." or "Идёт матч. Ждите результатов."
+		readyBtn.Text = ClientState.IsReady() and "Отменить готовность" or "Готов"
 
 		local classId = profile.equippedClass
 		local classDef = classId and Classes.Get(classId) or Classes.Free
@@ -504,12 +505,12 @@ function Menu.SetupTeam()
 				BorderSizePixel = 0,
 			}, playerList)
 			Widgets.round(row, 6)
-			local readyMark = p.isReady and " ✓ готов" or ""
+			local readyMark = p.ready and " ✓ готов" or ""
 			Widgets.label(row, p.name .. readyMark, {
 				Size = UDim2.new(0.6, 0, 1, 0),
 				Position = UDim2.new(0, 10, 0, 0),
 				Font = Enum.Font.GothamMedium,
-				Color = p.isReady and THEME.Accent or THEME.Text,
+				Color = p.ready and THEME.Accent or THEME.Text,
 			})
 			local cd = p.classId and Classes.Get(p.classId) or Classes.Free
 			Widgets.label(row, cd and cd.name or "—", {
@@ -648,23 +649,126 @@ function Menu.SetupLobbyHud()
 		Height = 36,
 	})
 	readyBtn.MouseButton1Click:Connect(function()
-		local profile = getProfile()
-		ClientState.Fire("SetReady", not profile.isReady)
+		ClientState.Fire("SetReady", not ClientState.IsReady())
 	end)
 
 	function panel.Refresh()
 		local inLobby = ClientState.matchState == "Lobby" or ClientState.matchState == "Results"
 		panel.Visible = inLobby
 		if inLobby then
-			local profile = getProfile()
-			readyBtn.Text = profile.isReady and "Отменить" or "Готов"
-			readyBtn.BackgroundColor3 = profile.isReady and THEME.Accent or THEME.BgLight
+			local ready = ClientState.IsReady()
+			readyBtn.Text = ready and "Отменить" or "Готов"
+			readyBtn.BackgroundColor3 = ready and THEME.Accent or THEME.BgLight
 		end
 	end
 
 	ClientState.events.MatchStateChanged:Connect(panel.Refresh)
 	ClientState.events.ProfileUpdated:Connect(panel.Refresh)
 	panel.Refresh()
+end
+
+-- ===================== Колесо сигналов (ПК) =====================
+function Menu.SetupSignalWheel()
+	local wheel = Widgets.make("Frame", {
+		Name = "SignalWheelPC",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -24, 0.5, 0),
+		Size = UDim2.fromOffset(240, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 20,
+	}, gui)
+	Widgets.make("UIListLayout", {
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, wheel)
+
+	-- авто-скрытие через 6 секунд
+	local hideToken = 0
+	local function scheduleHide()
+		hideToken += 1
+		local myToken = hideToken
+		task.delay(6, function()
+			if myToken == hideToken then
+				wheel.Visible = false
+			end
+		end)
+	end
+
+	local order = 0
+	for _, sig in ipairs(Signals.List) do
+		order += 1
+		local btn = Widgets.button(wheel, string.format("%s  [%s]", sig.text, sig.key), {
+			Size = UDim2.new(1, 0, 0, 38),
+			Height = 38,
+			Color = THEME.Bg,
+			LayoutOrder = order,
+		})
+		btn.MouseButton1Click:Connect(function()
+			ClientState.Fire("SendSignal", sig.id)
+			wheel.Visible = false
+		end)
+	end
+
+	-- открытие колеса по бинду "signals"
+	InputManager.ActionBegan:Connect(function(action)
+		if action == "signals" then
+			wheel.Visible = not wheel.Visible
+			if wheel.Visible then
+				scheduleHide()
+			end
+		end
+	end)
+
+	-- Escape закрывает колесо (требование «каждое меню закрывается»)
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if input.KeyCode == Enum.KeyCode.Escape and not gameProcessed and wheel.Visible then
+			wheel.Visible = false
+		end
+	end)
+
+	-- при открытии любого окна меню колесо скрывается
+	ClientState.events.OpenMenu:Connect(function()
+		wheel.Visible = false
+	end)
+
+	-- хоткеи 1-5
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed or UIManager.IsOpen() then
+			return
+		end
+		if not ClientState.IsInMatch() then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.Keyboard then
+			for _, sig in ipairs(Signals.List) do
+				if sig.key == input.KeyCode.Name or tonumber(sig.key) then
+					-- сравниваем номер клавиши
+					local num = tonumber(sig.key)
+					local keyCodeNum = tonumber(tostring(input.KeyCode):gsub("Enum.KeyCode.", ""))
+					_ = keyCodeNum
+					if num then
+						-- маппинг цифровых клавиш
+						local digitMap = {
+							Digit1 = 1, Digit2 = 2, Digit3 = 3, Digit4 = 4, Digit5 = 5,
+							Keypad1 = 1, Keypad2 = 2, Keypad3 = 3, Keypad4 = 4, Keypad5 = 5,
+						}
+						if digitMap[input.KeyCode.Name] == num then
+							ClientState.Fire("SendSignal", sig.id)
+							wheel.Visible = false
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	function Menu.ToggleSignalWheel()
+		wheel.Visible = not wheel.Visible
+	end
+
+	return wheel
 end
 
 -- ===================== Инициализация =====================
@@ -679,11 +783,19 @@ function Menu.Init(parentGui)
 	Menu.SetupJournal()
 	Menu.SetupEnding()
 	Menu.SetupLobbyHud()
+	Menu.SetupSignalWheel()
 
 	-- регистрируем окна в менеджере (Escape/крестик/фон)
 	for name, window in pairs(wins) do
 		UIManager.Register(window, { closeOnBackground = true })
 	end
+
+	-- экран концовки
+	ClientState.events.Ending:Connect(function(endingId, lines, totals)
+		if wins.ending then
+			wins.ending.ShowEnding(endingId, lines, totals)
+		end
+	end)
 
 	-- сервер может попросить открыть конкретное меню (стойка классов)
 	ClientState.events.OpenMenu:Connect(function(menuName)

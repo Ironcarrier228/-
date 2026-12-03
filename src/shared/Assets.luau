@@ -62,10 +62,11 @@ Assets.Icons = {
 }
 
 -- Инструкции для владельца: где какой ресурс используется
+-- Инструкции для владельца: где какой ресурс используется
 Assets.UsageNotes = {
-	Animations = "Character/AnimController.luau — проигрывание через Humanoid.Animator; при пустом ID состояние эмулируется камерой и скоростью.",
-	Sounds = "Client/Effects/Ambience.luau и ScareFX.luau — Sound.Instance создаётся только если ID непустой; скримеры дополнительно ограничены настройкой громкости.",
-	Meshes = "Server/Build/Forest.luau и Landmarks.luau — если ID пустой, строятся примитивы; проверенные меши можно подставить без изменения кода.",
+	Animations = "Пока НЕ проигрываются кодом: персонажи используют стандартные анимации Roblox, монстр движется процедурно. Чтобы добавить свои: player-анимации — в Client/Character/CharacterController.luau (Humanoid.Animator), монстр — в Build/Monster.luau + MonsterService.luau. Пустые ID безопасны.",
+	Sounds = "Пока НЕ проигрываются кодом (в Roblox звук требует подтверждённый asset ID, выдумывать IDs запрещено). Точки подключения: Client/FlashlightRender.luau (клик фонаря), ClientState (радиособытия), MonsterService (рык/шаги/сердцебиение), EventService (сирена/скримеры). Создавайте Sound только при непустом ID.",
+	Meshes = "Build/Forest.luau, Landmarks.luau, Props.luau и Monster.luau строят стилизованные примитивы; если подставить проверенные MeshId/модели в Assets.Meshes.*, код подхватит их при расширении Build-модулей (точки указаны в комментариях модулей).",
 }
 
 return Assets

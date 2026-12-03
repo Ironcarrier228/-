@@ -65,6 +65,15 @@ Bindings.Actions = {
 		description = "Переключить фиксацию камеры. На ПК: короткое нажатие Shift; удержание — бег.",
 	},
 	{
+		id = "ability",
+		name = "Способность класса",
+		defaultKey = Enum.KeyCode.G,
+		defaultGamepad = Enum.KeyCode.ButtonR1,
+		mode = "press",
+		rebindingEnabled = true,
+		description = "Активная способность вашего класса (у каждого класса своя).",
+	},
+	{
 		id = "medkit",
 		name = "Аптечка",
 		defaultKey = Enum.KeyCode.H,
