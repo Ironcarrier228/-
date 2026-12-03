@@ -352,8 +352,17 @@ function MonsterService.Update(dt)
 			if t >= st.modeUntil then
 				-- удар
 				if dist < Config.Monster.AttackRange * 1.4 then
-					ctx.services.Rescue.DownPlayer(target, "monster")
-					ctx.services.Threat.Add(-Config.Monster.RetreatThreatReward)
+					-- сначала снимаем HP, обморок только когда HP кончился
+					local hum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+					local alive = hum and hum.Health > 0
+					if alive then
+						hum.Health = hum.Health - (Config.Monster.AttackDamage or 34)
+						alive = hum.Health > 0
+					end
+					if not alive then
+						ctx.services.Rescue.DownPlayer(target, "monster")
+						ctx.services.Threat.Add(-Config.Monster.RetreatThreatReward)
+					end
 				end
 				st.lastAttack = t
 				st.target = nil

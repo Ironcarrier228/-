@@ -62,6 +62,7 @@ ClientState.events = {
 	Ending = Signal.new(), -- endingId, lines, totals
 	OpenMenu = Signal.new(), -- menu
 	StaminaChanged = Signal.new(), -- value 0..1
+	HealthChanged = Signal.new(), -- value 0..1
 }
 
 local function fire(name, ...)

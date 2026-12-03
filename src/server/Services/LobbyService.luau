@@ -60,6 +60,37 @@ function LobbyService.SetupStands()
 			ctx.RegisterPrompt(prompt)
 		end
 	end
+
+	-- Продавец классов (фигуру строит Lobby.luau): тот же выбор классов
+	local vp = lobbyData.vendorPos
+	if vp then
+		local anchor = Instance.new("Part")
+		anchor.Name = "VendorPrompt"
+		anchor.Size = Vector3.new(1, 1, 1)
+		anchor.Transparency = 1
+		anchor.CanCollide = false
+		anchor.CanQuery = false
+		anchor.Anchored = true
+		anchor.Position = vp + Vector3.new(0, 3, 0)
+		anchor.Parent = standFolder
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Поговорить с продавцом"
+		prompt.ObjectText = "Продавец: смотритель Карп — выбор класса"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.MaxActivationDistance = 8
+		prompt.RequiresLineOfSight = false
+		prompt.HoldDuration = 0
+		prompt.Parent = anchor
+		prompt.Triggered:Connect(function(player)
+			if ctx.remotes.OpenMenu and player.Parent then
+				ctx.remotes.OpenMenu:FireClient(player, "classes")
+			end
+		end)
+		if ctx.RegisterPrompt then
+			ctx.RegisterPrompt(prompt)
+		end
+	end
 end
 
 -- ===== Готовность =====

@@ -243,6 +243,27 @@ function Lobby.Build(parent)
 
 	Props.SignPost(g, origin + Vector3.new(26, 0, -24), "СТАНЦИЯ У ВЪЕЗДА\n«ЧЁРНЫЙ БОР»", math.rad(-30))
 
+	-- Продавец классов: прилавок + фигура смотрителя (промпт вешает LobbyService)
+	local vendorPos = hallOrigin + Vector3.new(-16, 0, 4)
+	result.vendorPos = vendorPos
+	Props.Part(g, {
+		Position = vendorPos + Vector3.new(0, 0.6, 0), Size = Vector3.new(3.2, 1.2, 1.4),
+		Color = P.WoodDark, Material = "WoodPlanks", Name = "VendorCounter",
+	})
+	Props.Part(g, {
+		Position = vendorPos + Vector3.new(0, 2.2, -0.2), Size = Vector3.new(1.6, 2.2, 0.9),
+		Color = Color3.fromRGB(74, 82, 64), Material = "Fabric", Name = "VendorTorso",
+	})
+	Props.Part(g, {
+		Position = vendorPos + Vector3.new(0, 3.7, -0.2), Size = Vector3.new(1.1, 1.1, 1.1),
+		Color = Color3.fromRGB(196, 156, 124), Material = "SmoothPlastic", Name = "VendorHead",
+	})
+	Props.Part(g, {
+		Position = vendorPos + Vector3.new(0, 4.35, -0.2), Size = Vector3.new(1.5, 0.25, 1.5),
+		Color = P.WoodDark, Material = "Wood", Name = "VendorHat",
+	})
+	Props.Lantern(g, vendorPos + Vector3.new(1.5, 2.6, 0.5), Color3.fromRGB(255, 205, 140), 14, 0.6)
+
 	-- ===================== Крыша =====================
 	Props.GableRoof(g, hallOrigin + Vector3.new(0, 9, 0), 44, 30, 4.6, P.Roof)
 	-- конёк

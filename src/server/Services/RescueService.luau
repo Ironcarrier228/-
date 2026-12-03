@@ -212,15 +212,18 @@ function RescueService.RevivePlayer(victim, rescuer, instant)
 	if not isDowned(victim) then
 		return
 	end
-	local ps = ctx.match.players[victim]
-	local rescuerPs = ctx.match.players[rescuer]
-	ps.downed = false
-	allDownGraceUntil = 0
+local ps = ctx.match.players[victim]
+local rescuerPs = ctx.match.players[rescuer]
+ps.downed = false
+ps.fatigued = false
+ps.stamina = Config.Movement.StaminaMax
+allDownGraceUntil = 0
 
 	local char = victim.Character
 	local hum = char and char:FindFirstChild("Humanoid")
 	if hum then
 		hum:SetAttribute("Downed", false)
+		hum.Health = hum.MaxHealth
 		hum.WalkSpeed = Config.Movement.WalkSpeed
 	end
 	ps.invulnUntil = os.clock() + Config.Rescue.InvulnAfterRevive
@@ -272,6 +275,17 @@ function RescueService.TryUseMedkit(player)
 		ps.inventory.medkit -= 1
 		ctx.services.Item.BroadcastInventory(player)
 		RescueService.RevivePlayer(player, player, true)
+		return true
+	end
+
+	-- самобинт: не в обмороке и HP не полно
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not ps.downed and hum and hum.MaxHealth > 0 and hum.Health < hum.MaxHealth then
+		ps.inventory.medkit -= 1
+		ctx.services.Item.BroadcastInventory(player)
+		hum.Health = hum.MaxHealth
+		toast(player, "Раны заббинтованы: здоровье восстановлено.", "success")
 		return true
 	end
 

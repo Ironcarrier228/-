@@ -14,6 +14,7 @@ local Players = game:GetService("Players")
 
 local Shared = ReplicatedStorage:WaitForChild("BlackBor")
 local ClientState = require(Shared:WaitForChild("Client"):WaitForChild("ClientState"))
+local Config = require(Shared:WaitForChild("Config"))
 local Widgets = require(script.Parent.Widgets)
 local Signals = require(Shared:WaitForChild("Signals"))
 local Classes = require(Shared:WaitForChild("Classes"))
@@ -129,38 +130,46 @@ function Hud.Init(parentGui)
 		Color = Color3.fromRGB(170, 200, 170),
 	})
 
-	-- ===== Батарея/аптечка/выносливость (низ-центр) =====
+	-- ===== Кластер состояний: HP / выносливость / фонарь (низ-слева) =====
 	els.statusBar = Widgets.make("Frame", {
 		Name = "StatusBar",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14),
-		Size = UDim2.new(0, 340, 0, 64),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 14, 1, -14),
+		Size = UDim2.new(0, 300, 0, 128),
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, gui)
+	Widgets.make("UIListLayout", {
+		Padding = UDim.new(0, 5),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = Enum.FillDirection.Vertical,
+	}, els.statusBar)
 
-	els.batteryText = Widgets.label(els.statusBar, "", {
-		Size = UDim2.new(1, 0, 0, 20),
+	-- HP
+	els.healthLabel = Widgets.label(els.statusBar, "Здоровье", {
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, 16),
 		Font = Enum.Font.GothamMedium,
-		XAlignment = Enum.TextXAlignment.Center,
+		XAlignment = Enum.TextXAlignment.Left,
 	})
-	els.medkitText = Widgets.label(els.statusBar, "", {
-		Size = UDim2.new(1, 0, 0, 16),
-		Font = Enum.Font.Gotham,
-		XAlignment = Enum.TextXAlignment.Center,
-		Color = THEME.TextDim,
-	})
-	els.abilityText = Widgets.label(els.statusBar, "", {
-		Size = UDim2.new(1, 0, 0, 16),
-		Font = Enum.Font.Gotham,
-		XAlignment = Enum.TextXAlignment.Center,
-		Color = Color3.fromRGB(180, 200, 160),
-	})
+	els.healthTrack = Widgets.make("Frame", {
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 8),
+		BackgroundColor3 = THEME.BgLight,
+		BackgroundTransparency = 0.3,
+		BorderSizePixel = 0,
+	}, els.statusBar)
+	Widgets.round(els.healthTrack, 4)
+	els.healthFill = Widgets.make("Frame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(150, 190, 120),
+		BorderSizePixel = 0,
+	}, els.healthTrack)
+	Widgets.round(els.healthFill, 4)
 	-- выносливость
 	els.staminaTrack = Widgets.make("Frame", {
-		Size = UDim2.new(0, 220, 0, 6),
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, 0),
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 6),
 		BackgroundColor3 = THEME.BgLight,
 		BackgroundTransparency = 0.3,
 		BorderSizePixel = 0,
@@ -172,6 +181,41 @@ function Hud.Init(parentGui)
 		BorderSizePixel = 0,
 	}, els.staminaTrack)
 	Widgets.round(els.staminaFill, 3)
+	-- фонарь: процент текущего заряда
+	els.batteryText = Widgets.label(els.statusBar, "", {
+		LayoutOrder = 4,
+		Size = UDim2.new(1, 0, 0, 18),
+		Font = Enum.Font.GothamMedium,
+		XAlignment = Enum.TextXAlignment.Left,
+	})
+	els.battTrack = Widgets.make("Frame", {
+		LayoutOrder = 5,
+		Size = UDim2.new(1, 0, 0, 6),
+		BackgroundColor3 = THEME.BgLight,
+		BackgroundTransparency = 0.3,
+		BorderSizePixel = 0,
+	}, els.statusBar)
+	Widgets.round(els.battTrack, 3)
+	els.battFill = Widgets.make("Frame", {
+		Size = UDim2.new(0, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(230, 200, 120),
+		BorderSizePixel = 0,
+	}, els.battTrack)
+	Widgets.round(els.battFill, 3)
+	els.medkitText = Widgets.label(els.statusBar, "", {
+		LayoutOrder = 6,
+		Size = UDim2.new(1, 0, 0, 16),
+		Font = Enum.Font.Gotham,
+		XAlignment = Enum.TextXAlignment.Left,
+		Color = THEME.TextDim,
+	})
+	els.abilityText = Widgets.label(els.statusBar, "", {
+		LayoutOrder = 7,
+		Size = UDim2.new(1, 0, 0, 16),
+		Font = Enum.Font.Gotham,
+		XAlignment = Enum.TextXAlignment.Left,
+		Color = Color3.fromRGB(180, 200, 160),
+	})
 
 	-- ===== Прогресс канала (центр) =====
 	els.channel = Widgets.make("Frame", {
@@ -285,6 +329,7 @@ function Hud.WireEvents()
 	ClientState.events.QuestsUpdated:Connect(Hud.UpdateQuests)
 	ClientState.events.MatchStateChanged:Connect(Hud.UpdateMatchState)
 	ClientState.events.BatteryChanged:Connect(Hud.UpdateBattery)
+	ClientState.events.HealthChanged:Connect(Hud.UpdateHealth)
 	ClientState.events.InventoryChanged:Connect(Hud.UpdateInventory)
 	ClientState.events.StaminaChanged:Connect(function(value)
 		if els.staminaFill then
@@ -426,19 +471,47 @@ function Hud.UpdateBattery(charges, active, secondsLeft)
 	if not els.batteryText then
 		return
 	end
+	local chargeMax = Config.Flashlight.ChargeSeconds or 120
+	local frac = 0
+	if active then
+		frac = math.clamp(secondsLeft / chargeMax, 0, 1)
+	end
 	local color = THEME.TextDim
-	if charges <= 0 then
+	if charges <= 0 and not active then
 		color = THEME.Danger
-	elseif secondsLeft <= 20 and active then
+	elseif active and frac <= 0.15 then
 		color = THEME.Danger
-	elseif secondsLeft <= 45 and active then
+	elseif active and frac <= 0.35 then
 		color = THEME.Warn
 	else
 		color = Color3.fromRGB(190, 220, 170)
 	end
-	local text = string.format("Фонарь: %d зар.%s", charges, active and (" · " .. formatTime(secondsLeft)) or "")
+	local text
+	if active then
+		text = string.format("Фонарь: %d%% · ещё %d зар.", math.floor(frac * 100), charges)
+	else
+		text = string.format("Фонарь: выключен · %d зар.", charges)
+	end
 	els.batteryText.Text = text
 	els.batteryText.TextColor3 = color
+	if els.battFill then
+		els.battFill.Size = UDim2.fromScale(frac, 1)
+	end
+end
+
+function Hud.UpdateHealth(value)
+	if not els.healthFill then
+		return
+	end
+	value = math.clamp(value, 0, 1)
+	els.healthFill.Size = UDim2.fromScale(value, 1)
+	if value > 0.5 then
+		els.healthFill.BackgroundColor3 = Color3.fromRGB(150, 190, 120)
+	elseif value > 0.25 then
+		els.healthFill.BackgroundColor3 = Color3.fromRGB(220, 180, 90)
+	else
+		els.healthFill.BackgroundColor3 = Color3.fromRGB(210, 90, 80)
+	end
 end
 
 function Hud.UpdateInventory(items)

@@ -61,6 +61,10 @@ task.spawn(function()
 			if stamina ~= nil then
 				ClientState.events.StaminaChanged:Fire(stamina)
 			end
+			local maxHp = hum.MaxHealth
+			if maxHp and maxHp > 0 then
+				ClientState.events.HealthChanged:Fire(hum.Health / maxHp)
+			end
 		end
 	end
 end)

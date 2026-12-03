@@ -238,12 +238,33 @@ function MatchService.StartLoop()
 						if hum and not ps.downed and not ps.boarded then
 							local crouching = player:GetAttribute("Crouching") == true
 							local wantSprint = player:GetAttribute("WantSprint") == true
-							if crouching then
-								hum.WalkSpeed = Config.Movement.CrouchSpeed
-							elseif wantSprint then
-								hum.WalkSpeed = Config.Movement.SprintSpeed
+							-- выносливость считает сервер (HUD читает атрибут Stamina)
+							local mv = Config.Movement
+							local stamina = ps.stamina or mv.StaminaMax
+							local moving = hum.MoveDirection.Magnitude > 0.1
+							if wantSprint and not crouching and moving then
+								stamina -= mv.SprintDrainPerSec * 0.5
 							else
-								hum.WalkSpeed = Config.Movement.WalkSpeed
+								stamina += mv.StaminaRegenPerSec * 0.5
+							end
+							if stamina <= mv.FatigueAt then
+								ps.fatigued = true
+							elseif stamina >= mv.RecoverAt then
+								ps.fatigued = false
+							end
+							if stamina < 0 then
+								stamina = 0
+							elseif stamina > mv.StaminaMax then
+								stamina = mv.StaminaMax
+							end
+							ps.stamina = stamina
+							hum:SetAttribute("Stamina", stamina / mv.StaminaMax)
+							if crouching then
+								hum.WalkSpeed = mv.CrouchSpeed
+							elseif wantSprint and not ps.fatigued then
+								hum.WalkSpeed = mv.SprintSpeed
+							else
+								hum.WalkSpeed = mv.WalkSpeed
 							end
 						end
 					end
