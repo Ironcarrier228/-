@@ -266,6 +266,10 @@ Config.SoundVolume = {
 	BB_MonsterScream = 0.9, BB_MonsterVanish = 0.7, BB_Sting = 0.8, BB_Downed = 0.8, BB_Revive = 0.7,
 	BB_CarEngine = 0.7, BB_GateMotor = 0.8, BB_Signal = 0.6, BB_UIClick = 0.4, BB_UIConfirm = 0.5,
 	BB_UIError = 0.5, BB_EndGood = 0.7, BB_EndBad = 0.7, BB_EndMystery = 0.7,
+	-- v0.9: physics / weather / injury sounds (add the BB_*.ogg imports to AudioLibrary; until then they stay silent)
+	BB_DoorCreak = 0.55, BB_DoorSlam = 0.7, BB_DoorBreak = 0.8, BB_WoodHit = 0.6,
+	BB_Slip = 0.6, BB_Fall = 0.7, BB_StairStep = 0.3,
+	BB_Rain = 0.5, BB_RainMuffled = 0.32, BB_Wind = 0.4, BB_Thunder = 0.85,
 }
 -- Sounds that the "Jump scares" volume slider controls
 Config.ScareSounds = { BB_Sting = true, BB_MonsterScream = true }
@@ -301,5 +305,93 @@ Config.MapLandmarks = {
 	{ name = "Old village", icon = "🏚", pos = Vector3.new(-345, 0, 40) },
 }
 Config.MapSwamp = { center = Vector3.new(-185, 0, -120), size = Vector2.new(168, 148) }
+
+-- ============ v0.9: текстуры (PBR SurfaceAppearance) ============
+-- Пусто по умолчанию: карта строится на встроенных материалах. Чтобы добавить текстуры,
+-- вставьте сюда ID своих загруженных в игру ассетов (только свои или со свободными
+-- лицензиями — см. ASSETS.md). Ключи — имена Enum.Material из MapBuilder.
+-- Пример:
+-- Config.Textures = {
+-- 	WoodPlanks = { Color = "rbxassetid://0000000000", Normal = "rbxassetid://0000000000", Roughness = "rbxassetid://0000000000" },
+-- 	Concrete = { Color = "rbxassetid://0000000000", Normal = "rbxassetid://0000000000" },
+-- }
+Config.Textures = {}
+
+-- ============ v0.9: анимации (несколько вариантов на действие) ============
+-- Пустые списки = система молчалива, работают запасные эффекты (камера, PlatformStand).
+-- Каждый список — ID анимаций; клиент выбирает случайный, чтобы персонажи не двигались одинаково.
+Config.AnimIds = {
+	slipFall = {},   -- потеря равновесия / падение
+	slipGetUp = {},  -- подъём после падения
+	hitReact = {},   -- реакция на удар
+	doorPush = {},   -- толчок дверью
+	climbStairs = {}, -- подъём/спуск по лестнице
+}
+
+-- ============ v0.9: физические мелочи (бутылки/доски и т.п.) ============
+Config.Props = {
+	Max = 40,          -- общий лимит динамических проп-ов на карте
+	SleepAfter = 15,   -- сек покоя перед засыпанием (Anchored=true, снова статика)
+	GiveOwnerDist = 14, -- расстояние, с которого игрок получает сетевое владение prop-ом
+	ChipCount = 8,     -- обломков при выбивании двери
+}
+
+-- ============ v0.9: новые системы (физика, погода, анимации) ============
+
+-- Подскальзывание при беге (серверная проверка, клиент — тряска камеры)
+Config.Slip = {
+	Chance = 0.05,          -- шанс на каждый такт проверки (бег, земля, не в падении)
+	Interval = 0.7,         -- секунд между тактами проверки
+	MinFall = 1.0,          -- минимальная длительность потери контроля, сек
+	MaxFall = 2.0,          -- максимальная длительность, сек
+	Nudge = 6,              -- боковой толчок при падении (скорость)
+}
+
+-- Двери: выбивание, раскачивание, звуки
+Config.Doors = {
+	KickSpeed = 17,         -- скорость врезания, с которой дверь выбивается (studs/s)
+	KickLockedSpeed = 999,  -- запертую дверь так просто не выбить
+	WobbleCooldown = 1.6,   -- сек между раскачиваниями от толчков
+	WobbleAngle = 7,        -- амплитуда раскачивания, градусов
+	KickImpulse = 26,       -- импульс выбитой двери
+	DebrisSeconds = 100,    -- через сколько выбитая дверь засыпает (фиксация обломка)
+	ChipCount = 9,          -- щепок при выбивании
+}
+
+-- Кровь при низком HP (сервер: частицы и пятна; клиент: камера/звук)
+Config.Blood = {
+	Threshold = 0.25,       -- доля MaxHealth для тяжёлого состояния
+	Hysteresis = 0.05,      -- гистерезис выхода, чтобы не мерцало
+	MaxDecals = 16,         -- максимум пятен на игрока
+	DecalSeconds = 30,      -- время жизни пятна
+	EmitRate = 7,           -- капель в секунду из персонажа
+}
+
+-- Погода: состояния, длительности, туман, дождь, ветер
+Config.Weather = {
+	MinDuration = 100,      -- минимальная длительность фазы, сек
+	MaxDuration = 260,      -- максимальная, сек
+	Transition = 25,        -- плавность перехода между фазами, сек
+	-- intensity: 0 — ясно, 0.35 — морось, 0.65 — дождь, 1 — ливень
+	-- fog: [FogStart, FogEnd]; clouds 0..1; wind: сила 0..1
+	States = {
+		{ name = "clear",    intensity = 0,    fog = { 220, 900 },  clouds = 0.15, wind = 0.15 },
+		{ name = "overcast", intensity = 0,    fog = { 150, 620 },  clouds = 0.55, wind = 0.25 },
+		{ name = "fog",      intensity = 0,    fog = { 45, 260 },   clouds = 0.7,  wind = 0.2 },
+		{ name = "drizzle",  intensity = 0.35, fog = { 90, 420 },   clouds = 0.8,  wind = 0.4 },
+		{ name = "rain",     intensity = 0.65, fog = { 70, 340 },   clouds = 0.9,  wind = 0.55 },
+		{ name = "storm",    intensity = 1,    fog = { 40, 220 },   clouds = 1,    wind = 0.9 },
+	},
+	WetReflectance = 0.22,  -- блик мокрого асфальта/земли
+	PuddleMax = 22,         -- максимум луж на карте
+}
+
+-- Мини-карта: вращающаяся карта; Sizes — ступени масштаба (коэффициенты), DefaultIndex — какая активна
+Config.Minimap = {
+	Sizes = { 0.7, 1, 1.6, 2.4 },
+	DefaultIndex = 2,
+	RotateLerp = 10,        -- плавность поворота (чем больше, тем резче)
+	UpdateRate = 0.05,      -- сек между обновлениями (RenderStepped, дёшево)
+}
 
 return Config

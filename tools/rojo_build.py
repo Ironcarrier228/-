@@ -177,7 +177,7 @@ class PlaceBuilder:
 						text if child_cls in SCRIPT_CLASSES else None, [],
 					))
 			children_xml = dir_children + self.build_children(node)
-			dir_name = node.get('Name', os.path.basename(os.path.normpath(path)))
+			dir_name = node.get('Name', key)
 			return self.item_xml(cls, dir_name, props, source, children_xml)
 
 		raise ValueError('$path не найден: %s' % path)

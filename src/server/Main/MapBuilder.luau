@@ -235,18 +235,35 @@ local function stiltHouse(parent, cf, opt)
 		deco(box(m, Vector3.new(0.25, 0.5, d + 0.6), at(-w / 2 - 0.3, y, 0), frame, Enum.Material.Wood))
 		deco(box(m, Vector3.new(0.25, 0.5, d + 0.6), at(w / 2 + 0.3, y, 0), frame, Enum.Material.Wood))
 	end
-	-- door frame and an open Z-brace door
+	-- door frame and a REAL hinged door (v0.9): closed by default, tagged BB_Door for the
+	-- server Doors module (ProximityPrompt open/close with creak, wobble, kick-through physics)
 	for _, sx in ipairs({ -1, 1 }) do
 		deco(box(m, Vector3.new(0.35, dh, 0.6), at(sx * (dw / 2 + 0.05), dh / 2, -d / 2), frame, Enum.Material.Wood))
 	end
 	deco(box(m, Vector3.new(dw + 0.8, 0.4, 0.6), at(0, dh + 0.1, -d / 2), frame, Enum.Material.Wood))
-	local hinge = at(-dw / 2 + 0.1, 0, -d / 2 + 0.2) * CFrame.Angles(0, math.rad(-105), 0)
-	local door = box(m, Vector3.new(dh - 0.2, dw - 0.3, 0.25), hinge * CFrame.new(dw / 2 - 0.15, dh / 2, 0) * CFrame.Angles(0, 0, math.pi / 2), board, Enum.Material.WoodPlanks, "Door")
-	door.CanCollide = false
-	for _, y in ipairs({ -dh * 0.35, dh * 0.35 }) do
-		deco(box(m, Vector3.new(dw - 0.5, 0.35, 0.12), hinge * CFrame.new(dw / 2 - 0.15, dh / 2 + y, -0.18), boardDark, Enum.Material.Wood))
+	local hingeCF = at(-dw / 2 + 0.2, 0, -d / 2 + 0.15)
+	local pw, ph = dw - 0.4, dh - 0.3
+	local door = box(m, Vector3.new(pw, ph, 0.25), hingeCF * CFrame.new(pw / 2, ph / 2 + 0.1, 0), board, Enum.Material.WoodPlanks, "Door")
+	door:SetAttribute("BB_Door", true)
+	door:SetAttribute("BB_OpenAngle", -100)
+	-- invisible hinge anchor read by the server-side door system
+	local hingePart = box(m, Vector3.new(0.5, 0.5, 0.5), hingeCF, Color3.new(), nil, "DoorHinge")
+	hingePart.Transparency = 1
+	hingePart.CanCollide = false
+	hingePart.CanQuery = false
+	hingePart.CanTouch = false
+	hingePart.CastShadow = false
+	-- Z-brace deco is parented to the door so it swings with it (part hierarchy)
+	for _, y in ipairs({ -ph * 0.35, ph * 0.35 }) do
+		deco(box(door, Vector3.new(pw - 0.5, 0.35, 0.12), CFrame.new(0, y, -0.18), boardDark, Enum.Material.Wood))
 	end
-	deco(box(m, Vector3.new(0.35, math.sqrt((dw - 0.6) ^ 2 + (dh * 0.7) ^ 2), 0.12), hinge * CFrame.new(dw / 2 - 0.15, dh / 2, -0.18) * CFrame.Angles(0, 0, -math.atan2(dw - 0.6, dh * 0.7)), boardDark, Enum.Material.Wood))
+	deco(box(door, Vector3.new(0.35, math.sqrt((pw - 0.6) ^ 2 + (ph * 0.7) ^ 2), 0.12), CFrame.new(0, 0, -0.18) * CFrame.Angles(0, 0, -math.atan2(pw - 0.6, ph * 0.7)), boardDark, Enum.Material.Wood))
+	-- metal handle (both faces) and hinge straps on the frame side
+	deco(box(door, Vector3.new(0.5, 0.22, 0.14), CFrame.new(pw / 2 - 0.45, -0.2, -0.19), Color3.fromRGB(50, 50, 54), Enum.Material.Metal))
+	deco(box(door, Vector3.new(0.5, 0.22, 0.14), CFrame.new(pw / 2 - 0.45, -0.2, 0.19), Color3.fromRGB(50, 50, 54), Enum.Material.Metal))
+	for _, y in ipairs({ ph * 0.2, ph * 0.8 }) do
+		deco(box(m, Vector3.new(0.55, 0.28, 0.3), hingeCF * CFrame.new(0.1, y, 0), Color3.fromRGB(60, 60, 64), Enum.Material.Metal, "HingeStrap"))
+	end
 	-- windows with closed Z-brace shutters on the back, open ones on the sides
 	local function shutterWindow(wcf, ww, wh)
 		deco(box(m, Vector3.new(ww + 0.6, wh + 0.6, 0.2), wcf * CFrame.new(0, 0, -0.1), frame, Enum.Material.Wood))
@@ -315,26 +332,62 @@ local function stiltHouse(parent, cf, opt)
 	local sideGap = { 0.4, p + 0.2 }
 	railRun(Vector3.new(fx0, 0, fz), Vector3.new(fx0, 0, z1 - 0.15), ss == -1 and sideGap[1] or nil, ss == -1 and sideGap[2] or nil)
 	railRun(Vector3.new(fx1, 0, fz), Vector3.new(fx1, 0, z1 - 0.15), ss == 1 and sideGap[1] or nil, ss == 1 and sideGap[2] or nil)
-	-- stairs down the side (along X), with stringers and a hand rail
+	-- stairs down the side (along X), v0.9: individual treads with nosing strips, balusters,
+	-- stringers, hand rails and solid end posts; an intermediate landing for long rises
 	local steps = math.max(1, math.ceil(H / 0.75))
 	local rise1 = H / steps
+	local td = 1.05
 	local sxEdge = ss == -1 and x0 or x1
 	local szMid = z0 + 0.55 + (p - 0.4) / 2
+	local landAt = steps >= 8 and math.floor(steps / 2) or nil
+	local landShift = landAt and 2 or 0
+	local function treadX(i)
+		local shift = (landAt and i > landAt) and landShift or 0
+		return sxEdge + ss * ((i - 0.5) + shift) * td
+	end
 	for i = 1, steps do
 		local y = -rise1 * i
-		local x = sxEdge + ss * (i - 0.5) * 1.05
-		box(m, Vector3.new(1.05, 0.3, p - 0.6), at(x, y + 0.15, szMid), board, Enum.Material.WoodPlanks, "Step")
+		local x = treadX(i)
+		box(m, Vector3.new(td, 0.3, p - 0.6), at(x, y + 0.15, szMid), board, Enum.Material.WoodPlanks, "StairStep")
+		deco(box(m, Vector3.new(0.14, 0.08, p - 0.6), at(x + ss * (td / 2 - 0.07), y + 0.32, szMid), boardDark, Enum.Material.Wood, "StepNose"))
+		for _, dz in ipairs({ -(p - 0.6) / 2 - 0.15, (p - 0.6) / 2 + 0.15 }) do
+			deco(box(m, Vector3.new(0.16, 2.7, 0.16), at(x, y + 1.5, szMid + dz), frame, Enum.Material.Wood, "Baluster"))
+		end
 	end
-	local topP = cf * Vector3.new(sxEdge, 0, 0)
-	local botP = cf * Vector3.new(sxEdge + ss * steps * 1.05, -H, 0)
-	local slen = (botP - topP).Magnitude
+	if landAt then -- intermediate landing between the two flights
+		local lx = sxEdge + ss * (landAt + 1) * td
+		box(m, Vector3.new(td * 2, 0.3, p - 0.4), at(lx, -rise1 * landAt + 0.15, szMid), board, Enum.Material.WoodPlanks, "StairLanding")
+		for _, dz in ipairs({ -(p - 0.4) / 2 - 0.1, (p - 0.4) / 2 + 0.1 }) do
+			deco(box(m, Vector3.new(td * 2, 0.5, 0.25), at(lx, -rise1 * landAt - 0.4, szMid + dz), frame, Enum.Material.Wood, "LandingBeam"))
+		end
+		if H - rise1 * landAt > 1.2 then -- support posts down to the ground
+			for _, dz in ipairs({ -(p - 0.6) / 2, (p - 0.6) / 2 }) do
+				box(m, Vector3.new(0.28, H - rise1 * landAt, 0.28), at(lx + ss * td * 0.8, -rise1 * landAt - (H - rise1 * landAt) / 2, szMid + dz), frame, Enum.Material.Wood, "LandingPost")
+			end
+		end
+	end
+	local function stairSeg(ax, ay, bx, by)
+		local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+		if len < 0.4 then
+			return
+		end
+		for _, dz in ipairs({ -(p - 0.6) / 2 - 0.15, (p - 0.6) / 2 + 0.15 }) do
+			local a = cf * Vector3.new(ax, ay, szMid + dz)
+			local b = cf * Vector3.new(bx, by, szMid + dz)
+			deco(box(m, Vector3.new(0.25, 0.7, len), CFrame.lookAt((a + b) / 2, b), frame, Enum.Material.Wood, "Stringer"))
+			local ra, rb = a + Vector3.new(0, 3, 0), b + Vector3.new(0, 3, 0)
+			deco(box(m, Vector3.new(0.22, 0.22, len), CFrame.lookAt((ra + rb) / 2, rb), frame, Enum.Material.Wood, "StairRail"))
+		end
+	end
+	if landAt then
+		stairSeg(sxEdge, -0.3, sxEdge + ss * landAt * td, -rise1 * landAt - 0.3)
+		stairSeg(sxEdge + ss * (landAt + 2) * td, -rise1 * landAt - 0.3, sxEdge + ss * (steps + landShift) * td, -H - 0.3)
+	else
+		stairSeg(sxEdge, -0.3, sxEdge + ss * steps * td, -H - 0.3)
+	end
+	-- solid newel posts where the rails end (slim, so they never trap anyone)
 	for _, dz in ipairs({ -(p - 0.6) / 2 - 0.15, (p - 0.6) / 2 + 0.15 }) do
-		local a = cf * Vector3.new(sxEdge, -0.3, szMid + dz)
-		local b = cf * Vector3.new(sxEdge + ss * steps * 1.05, -H - 0.3, szMid + dz)
-		deco(box(m, Vector3.new(0.25, 0.7, slen), CFrame.lookAt((a + b) / 2, b), frame, Enum.Material.Wood, "Stringer"))
-		local ra, rb = a + Vector3.new(0, 3, 0), b + Vector3.new(0, 3, 0)
-		deco(box(m, Vector3.new(0.22, 0.22, slen), CFrame.lookAt((ra + rb) / 2, rb), frame, Enum.Material.Wood, "StairRail"))
-		deco(box(m, Vector3.new(0.3, 3, 0.3), CFrame.new(b + Vector3.new(0, 1.5, 0)), frame, Enum.Material.Wood))
+		box(m, Vector3.new(0.3, 3, 0.3), at(sxEdge + ss * (steps + landShift) * td, -H + 1.2, szMid + dz), frame, Enum.Material.Wood, "RailPost")
 	end
 	-- wall lanterns beside the door (warm light)
 	for _, sx in ipairs({ -1, 1 }) do
@@ -2204,6 +2257,15 @@ function MapBuilder.build()
 	ladder.CFrame = CFrame.new(TO + Vector3.new(0, (cabY + 3) / 2, 8.1))
 	ladder.Color = C.metal
 	ladder.Parent = T
+	-- v0.9: ladder detail — rungs, side rails and a grab bar at the top (the TrussPart
+	-- keeps the collision smooth, so climbing never catches between steps)
+	for y = 1.5, cabY + 1, 1.5 do
+		deco(box(T, Vector3.new(1.8, 0.16, 0.16), CFrame.new(TO + Vector3.new(0, y, 9.15)), C.metal, Enum.Material.Metal, "LadderRung"))
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		deco(box(T, Vector3.new(0.16, cabY + 3, 0.34), CFrame.new(TO + Vector3.new(sx * 1.05, (cabY + 3) / 2, 9.05)), C.metal, Enum.Material.Metal, "LadderRail"))
+	end
+	deco(box(T, Vector3.new(2.4, 0.16, 0.16), CFrame.new(TO + Vector3.new(0, cabY + 2.6, 9.15)), C.metal, Enum.Material.Metal, "LadderGrabBar"))
 	box(T, Vector3.new(14, 1, 14), CFrame.new(TO + Vector3.new(0, cabY + 0.5, 0)), C.plank, Enum.Material.WoodPlanks, "CabFloor")
 	box(T, Vector3.new(14, 3, 0.4), CFrame.new(TO + Vector3.new(0, cabY + 2.5, -7)), C.wood, Enum.Material.WoodPlanks)
 	box(T, Vector3.new(0.4, 3, 14), CFrame.new(TO + Vector3.new(-7, cabY + 2.5, 0)), C.wood, Enum.Material.WoodPlanks)
@@ -2462,6 +2524,83 @@ function MapBuilder.build()
 		end
 	end
 
+	-- ===== v0.9: границы карты и мир за ними =====
+	-- Никакого "края мира": земля продолжается за игровую зону, естественные преграды
+	-- (густые периметральные лесополосы, валуны, холмы) вместо невидимых стен, а дальние
+	-- силуэты гряд скрывают горизонт. Коллайдер забора у южных ворот остаётся, но теперь
+	-- он читается как настоящий забор, за которым начинается лес.
+	local bound = folder("Boundary", root)
+	-- 1) юбка terrain, чтобы у карты не было недоделанных краёв
+	safeFill(CFrame.new(0, -6, 0), Vector3.new(1060, 12, 1060), Enum.Material.Grass)
+	-- 2) мягкие холмы-валы вдоль каждой стороны (физичные, плавные)
+	safeFill(CFrame.new(0, -2, 352), Vector3.new(940, 9, 84), Enum.Material.Grass)
+	safeFill(CFrame.new(0, -2, -432), Vector3.new(940, 9, 64), Enum.Material.Grass)
+	safeFill(CFrame.new(-432, -2, -60), Vector3.new(64, 9, 900), Enum.Material.Grass)
+	safeFill(CFrame.new(432, -2, -60), Vector3.new(64, 9, 900), Enum.Material.Grass)
+	-- 3) густые лесополосы на холмах (заодно физическая преграда)
+	local function beltTree(x, z, s)
+		local y = groundY(x, z)
+		local roll = rng:NextNumber()
+		if roll < 0.62 then
+			pine(bound, Vector3.new(x, y, z), s)
+		elseif roll < 0.88 then
+			broadleaf(bound, Vector3.new(x, y, z), s)
+		else
+			deadTree(bound, Vector3.new(x, y, z), s)
+		end
+	end
+	for x = -448, 448, 11 do -- южная полоса: за забором, но перед подъездной дорожкой ворот
+		if math.abs(x) > 26 then
+			beltTree(x + rng:NextNumber(-3, 3), 305 + rng:NextNumber(0, 13), rng:NextNumber(0.9, 1.5))
+		end
+	end
+	for x = -448, 448, 12 do -- север
+		beltTree(x + rng:NextNumber(-4, 4), -434 + rng:NextNumber(0, 20), rng:NextNumber(0.9, 1.5))
+	end
+	for z = -440, 340, 12 do -- запад / восток
+		beltTree(-434 + rng:NextNumber(0, 20), z + rng:NextNumber(-4, 4), rng:NextNumber(0.9, 1.5))
+		beltTree(434 + rng:NextNumber(-20, 0), z + rng:NextNumber(-4, 4), rng:NextNumber(0.9, 1.5))
+	end
+	-- 4) валуны и поваленные брёвна между полосами
+	for _ = 1, 40 do
+		local side = rng:NextInteger(1, 4)
+		local x, z
+		if side == 1 then
+			x, z = rng:NextNumber(-440, 440), 310 + rng:NextNumber(0, 40)
+		elseif side == 2 then
+			x, z = rng:NextNumber(-440, 440), -444 + rng:NextNumber(0, 24)
+		elseif side == 3 then
+			x, z = -444 + rng:NextNumber(0, 24), rng:NextNumber(-430, 330)
+		else
+			x, z = 444 + rng:NextNumber(-24, 0), rng:NextNumber(-430, 330)
+		end
+		local y = groundY(x, z)
+		local rk = deco(box(bound, Vector3.new(rng:NextNumber(2, 5), rng:NextNumber(1.5, 3.5), rng:NextNumber(2, 5)), CFrame.new(x, y + 0.6, z) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 6.28), rng:NextNumber(-0.2, 0.2)), C.rock, Enum.Material.Rock, "BoundaryRock"))
+		rk.CastShadow = false
+		if rng:NextNumber() < 0.4 then
+			deco(cyl(bound, rng:NextNumber(5, 9), rng:NextNumber(0.4, 0.7), CFrame.new(x + rng:NextNumber(-4, 4), y + 0.5, z + rng:NextNumber(-4, 4)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), math.pi / 2), C.bark, Enum.Material.Wood, "BoundaryLog"))
+		end
+	end
+	-- 5) дальние силуэты-гряды (декор за юбкой): мир продолжается
+	for k = 1, 56 do
+		local a = (k / 56) * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
+		local r = rng:NextNumber(560, 760)
+		local x, z = math.cos(a) * r, math.sin(a) * r - 60
+		local h = rng:NextNumber(46, 110)
+		local ridge = part({
+			Name = "FarRidge",
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(rng:NextNumber(140, 300), h, rng:NextNumber(70, 150)),
+			CFrame = CFrame.new(x, h / 2 - 14, z) * CFrame.Angles(0, a + math.pi / 2 + rng:NextNumber(-0.4, 0.4), 0),
+			Color = Color3.fromRGB(24, 34, 30):Lerp(Color3.fromRGB(38, 50, 44), rng:NextNumber()),
+			Material = Enum.Material.Slate,
+		}, bound)
+		ridge.CanCollide = false
+		ridge.CanQuery = false
+		ridge.CanTouch = false
+		ridge.CastShadow = false
+	end
+
 	-- grass: animated Terrain grass (also tick Terrain → Decoration in Studio, see README)
 	pcall(function()
 		terrain.Decoration = true
@@ -2592,6 +2731,36 @@ function MapBuilder.build()
 	scatterGrass(root)
 	map.tracks = folder("Tracks", root)
 	map.markers = folder("Markers", root)
+
+	-- v0.9: optional PBR pass. Config.Textures пуст по умолчанию — тогда проход ничего не
+	-- делает. Как только в Config.Textures появятся ID ваших текстур (см. ASSETS.md),
+	-- подходящим деталям добавятся SurfaceAppearance (Color/Normal/Roughness/Metalness).
+	local texConf = Config.Textures
+	if next(texConf) ~= nil then
+		local skipNames = { GrassTuft = true, FarRidge = true, DoorHinge = true }
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("BasePart") and not skipNames[d.Name] and d.Transparency < 1 then
+				local tc = texConf[d.Material.Name]
+				if tc then
+					local sa = Instance.new("SurfaceAppearance")
+					sa.Name = "BB_Texture"
+					if type(tc.Color) == "string" and tc.Color ~= "" then
+						sa.ColorMap = tc.Color
+					end
+					if type(tc.Normal) == "string" and tc.Normal ~= "" then
+						sa.NormalMap = tc.Normal
+					end
+					if type(tc.Roughness) == "string" and tc.Roughness ~= "" then
+						sa.RoughnessMap = tc.Roughness
+					end
+					if type(tc.Metalness) == "string" and tc.Metalness ~= "" then
+						sa.MetalnessMap = tc.Metalness
+					end
+					sa.Parent = d
+				end
+			end
+		end
+	end
 
 	-- persistent models (always streamed to clients)
 	for _, m in ipairs({ map.lobby.model, E, S, T, R, B }) do

@@ -16,6 +16,12 @@ local DataService = require(script:WaitForChild("DataService"))
 local MapBuilder = require(script:WaitForChild("MapBuilder"))
 local Threat = require(script:WaitForChild("Threat"))
 local Monster = require(script:WaitForChild("Monster"))
+-- v0.9 world systems (see docs/SYSTEMS.md): physical doors, weather, slip, blood, props
+local Doors = require(script:WaitForChild("Doors"))
+local WeatherSys = require(script:WaitForChild("Weather"))
+local SlipSys = require(script:WaitForChild("Slip"))
+local BloodSys = require(script:WaitForChild("Blood"))
+local PropsSys = require(script:WaitForChild("Props"))
 
 -- ===================== logging (no spam) =====================
 local lastLog = {}
@@ -70,6 +76,45 @@ local function getHum(player)
 	local c = player.Character
 	return c and c:FindFirstChildOfClass("Humanoid")
 end
+
+-- ===================== v0.9: world systems =====================
+-- Each system is isolated: a failure in one logs a warning but never takes the server down.
+local function startSystem(name, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		warn("[BlackBor] system failed to start: " .. name .. " — " .. tostring(err))
+	end
+end
+startSystem("Doors", Doors.start, map)
+startSystem("Weather", WeatherSys.start, map, R)
+startSystem("Props", PropsSys.start, map)
+startSystem("Slip", SlipSys.start)
+startSystem("Blood", BloodSys.start, map)
+
+-- void guard: if a player ever ends up under the world (a gap in the new scenery, a
+-- physics fling), send them back to the right spawn instead of falling forever.
+-- The map edges themselves are natural scenery now — this is only a safety net.
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		for _, p in ipairs(Players:GetPlayers()) do
+			local root = getRoot(p)
+			if root and root.Position.Y < -60 then
+				local cf = (lobbyPhase == "match" and map.respawnCF) or (map.lobby and map.lobby.spawnCF)
+				if cf then
+					local hum = getHum(p)
+					if hum then
+						hum.PlatformStand = false
+					end
+					p:RequestStreamAroundAsync(cf.Position)
+					if p.Character then
+						p.Character:PivotTo(cf)
+					end
+				end
+			end
+		end
+	end
+end)
 
 local function notify(player, text, tone)
 	R.Notify:FireClient(player, text, tone or "info")
@@ -974,6 +1019,7 @@ local function startMatch(team)
 	}
 	match = m
 	MapBuilder.reset(map)
+	Doors.reset() -- broken/kicked doors are rebuilt closed for the new match
 	placeMatchItems(m)
 	if rangerModel then
 		rangerModel:Destroy()

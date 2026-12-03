@@ -39,9 +39,7 @@
 			},
 			"StarterPlayerScripts": {
 				"$className": "StarterPlayerScripts",
-				"Client": {
-					"$path": "src/client/Client.client.luau"
-				}
+				"$path": "src/client"
 			}
 		},
 		"SoundService": {

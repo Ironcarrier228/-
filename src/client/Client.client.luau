@@ -1164,6 +1164,14 @@ local clip = make("CanvasGroup", { Size = UDim2.new(0, MAP_R * 2, 0, MAP_R * 2),
 round(clip, UDim.new(1, 0))
 local canvas = make("Frame", { Size = UDim2.new(0, WORLD * MAP_S, 0, WORLD * MAP_S), BackgroundColor3 = Color3.fromRGB(22, 40, 30), BorderSizePixel = 0 }, clip)
 make("UIGradient", { Rotation = 60, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 160, 150)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 140, 140)) }) }, canvas)
+-- v0.9: ROTATING map. The canvas spins around the player's own map point (smoothly, no
+-- snapping at the ±180 wrap), the player arrow stays centered and always points up —
+-- the world counter-rotates around them. Zoom is a UIScale on the canvas: nothing is
+-- ever rebuilt, so the map stays cheap on mobile and PC alike.
+local mapRot = 0
+local mapZoomIdx = math.clamp(Config.Minimap.DefaultIndex or 2, 1, #Config.Minimap.Sizes)
+local mapZoom = Config.Minimap.Sizes[mapZoomIdx]
+local zoomScale = make("UIScale", { Scale = mapZoom }, canvas)
 local function toMap(x, z)
 	return (x + WORLD / 2) * MAP_S, (z + WORLD / 2) * MAP_S
 end
@@ -1267,20 +1275,49 @@ do
 		make("Frame", { Size = UDim2.new(0, 4, 0, 13), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, sgn * 3.6, 0.5, -13), Rotation = -sgn * 32, BackgroundColor3 = Color3.fromRGB(255, 250, 235), BorderSizePixel = 0, ZIndex = 12 }, me)
 	end
 end
-label(mapRoot, { Size = UDim2.new(0, 22, 0, 20), Position = UDim2.new(0, MAP_R + 10 - 11, 0, -2), Text = "N", Font = TITLE, TextColor3 = Color3.fromRGB(240, 90, 70), TextStrokeTransparency = 0, MaxSize = 20 })
-label(mapRoot, { Size = UDim2.new(1, -10, 0, 18), Position = UDim2.new(0, 5, 1, -20), Text = "Black Pine Park · map", Font = HAND, TextColor3 = Color3.fromRGB(220, 200, 160), TextStrokeTransparency = 0.4, MaxSize = 15 })
+-- v0.9: the north mark orbits the rim (the map rotates, north stays true)
+local northMark = label(clip, { Size = UDim2.new(0, 18, 0, 18), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, MAP_R, 0, 12), Text = "N", Font = TITLE, TextColor3 = Color3.fromRGB(240, 90, 70), TextStrokeTransparency = 0, MaxSize = 18, BackgroundTransparency = 1, ZIndex = 9 })
+label(mapRoot, { Size = UDim2.new(1, -60, 0, 18), Position = UDim2.new(0, 30, 1, -20), Text = "Black Pine Park · map", Font = HAND, TextColor3 = Color3.fromRGB(220, 200, 160), TextStrokeTransparency = 0.4, MaxSize = 15 })
+-- v0.9: zoom buttons (mouse click and touch alike)
+local function setZoom(idx)
+	mapZoomIdx = math.clamp(idx, 1, #Config.Minimap.Sizes)
+	mapZoom = Config.Minimap.Sizes[mapZoomIdx]
+end
+local zoomOutBtn = make("TextButton", { Name = "ZoomOut", Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(0, 6, 1, -26), Text = "-", TextColor3 = Color3.fromRGB(220, 200, 160), BackgroundColor3 = Color3.fromRGB(30, 22, 16), BackgroundTransparency = 0.2, Font = TITLE, TextScaled = true, BorderSizePixel = 0, ZIndex = 12, Active = true }, mapRoot)
+round(zoomOutBtn, UDim.new(1, 0))
+local zoomInBtn = make("TextButton", { Name = "ZoomIn", Size = UDim2.new(0, 24, 0, 24), Position = UDim2.new(1, -30, 1, -26), Text = "+", TextColor3 = Color3.fromRGB(220, 200, 160), BackgroundColor3 = Color3.fromRGB(30, 22, 16), BackgroundTransparency = 0.2, Font = TITLE, TextScaled = true, BorderSizePixel = 0, ZIndex = 12, Active = true }, mapRoot)
+round(zoomInBtn, UDim.new(1, 0))
+zoomOutBtn.Activated:Connect(function()
+	setZoom(mapZoomIdx - 1)
+end)
+zoomInBtn.Activated:Connect(function()
+	setZoom(mapZoomIdx + 1)
+end)
 local objMark = label(canvas, { Size = UDim2.new(0, 22, 0, 22), AnchorPoint = Vector2.new(0.5, 0.5), Text = "◆", TextColor3 = Color3.fromRGB(255, 214, 80), TextStrokeTransparency = 0, ZIndex = 9, Visible = false, MaxSize = 22 })
 local objEdge = label(clip, { Size = UDim2.new(0, 18, 0, 18), AnchorPoint = Vector2.new(0.5, 0.5), Text = "◆", TextColor3 = Color3.fromRGB(255, 214, 80), TextStrokeTransparency = 0, ZIndex = 11, Visible = false, MaxSize = 18 })
 local mateDots = {}
-function U.updateMap(root)
+function U.updateMap(root, dt)
 	if not root then
 		return
 	end
 	local p = root.Position
 	local mx, mz = toMap(p.X, p.Z)
-	canvas.Position = UDim2.new(0, MAP_R - mx, 0, MAP_R - mz)
+	-- v0.9: smooth rotation around the player's map point (shortest arc, never snaps)
 	local look = camera.CFrame.LookVector
-	me.Rotation = math.deg(math.atan2(look.X, -look.Z))
+	local targetRot = -math.deg(math.atan2(look.X, -look.Z))
+	local diff = (targetRot - mapRot + 540) % 360 - 180
+	mapRot += diff * math.min(1, (dt or 0.016) * (Config.Minimap.RotateLerp or 10))
+	local cw = WORLD * MAP_S
+	local pax, paz = mx / cw, mz / cw -- the player's point as a fraction of the canvas
+	canvas.AnchorPoint = Vector2.new(pax, paz)
+	canvas.Position = UDim2.fromScale(0.5, 0.5)
+	canvas.Rotation = mapRot
+	zoomScale.AnchorPoint = Vector2.new(pax, paz)
+	zoomScale.Position = UDim2.fromScale(pax, paz)
+	zoomScale.Scale = mapZoom
+	-- the arrow keeps pointing up: it IS the view-direction indicator now
+	local th = math.rad(mapRot)
+	northMark.Position = UDim2.new(0, MAP_R + math.sin(th) * (MAP_R - 12), 0, MAP_R - math.cos(th) * (MAP_R - 12))
 	-- objective marker: on the map when it is close, pinned to the rim when it is far
 	local obj = matchData and matchData.objective
 	local pulse = 0.25 + 0.25 * math.sin(os.clock() * 5)
@@ -1291,10 +1328,11 @@ function U.updateMap(root)
 		local dist = math.sqrt(dx * dx + dz * dz)
 		objMark.Position = UDim2.new(0, ox, 0, oz)
 		objMark.TextTransparency = pulse
-		objMark.Visible = dist <= MAP_R - 14
-		objEdge.Visible = dist > MAP_R - 14
+		local visR = (MAP_R - 14) / mapZoom -- canvas px that still fit inside the clip
+		objMark.Visible = dist <= visR
+		objEdge.Visible = dist > visR
 		if objEdge.Visible then
-			local k = (MAP_R - 12) / dist
+			local k = (MAP_R - 12) / (dist * mapZoom)
 			objEdge.Position = UDim2.new(0, MAP_R + dx * k, 0, MAP_R + dz * k)
 			objEdge.TextTransparency = pulse
 		end
@@ -1961,6 +1999,11 @@ end)
 -- ===================== per-frame =====================
 local bobT = 0
 local stepT = 0
+-- v0.9: stair-surface detection (hoisted params: one cheap raycast per step, no churn)
+local stepExclude = {}
+local stepParams = RaycastParams.new()
+stepParams.FilterType = Enum.RaycastFilterType.Exclude
+stepParams.FilterDescendantsInstances = stepExclude
 local rustleSound = nil
 local nextWindowEvent = os.clock() + math.random(90, 200)
 local baseDensity = nil
@@ -1985,7 +2028,7 @@ RunService.RenderStepped:Connect(function(dt)
 	lobbyUI.Visible = not playing and not inEnding
 	hud.Visible = playing and not inEnding
 	if playing then
-		U.updateMap(root)
+		U.updateMap(root, dt)
 		if hintUntil == 0 then
 			hintUntil = os.clock() + 60
 		end
@@ -2160,8 +2203,22 @@ RunService.RenderStepped:Connect(function(dt)
 			stepT -= dt
 			if stepT <= 0 then
 				stepT = running and 0.32 or (crouchOn and 0.7 or 0.5)
-				local s = playOnce("BB_Footstep", 0.85 + math.random() * 0.3)
-				s.Volume = s.Volume * (crouchOn and 0.4 or 1)
+				-- v0.9: wooden stairs and decks get their own footstep sound
+				local onStairs = false
+				table.clear(stepExclude)
+				table.insert(stepExclude, character)
+				local hit = workspace:Raycast(root.Position, Vector3.new(0, -3.4, 0), stepParams)
+				if hit and hit.Instance then
+					local hn = hit.Instance.Name
+					onStairs = hn == "StairStep" or hn == "StairLanding" or hn == "Deck"
+				end
+				if onStairs then
+					local s = playOnce("BB_StairStep", 0.9 + math.random() * 0.25)
+					s.Volume = s.Volume * (crouchOn and 0.4 or 1)
+				else
+					local s = playOnce("BB_Footstep", 0.85 + math.random() * 0.3)
+					s.Volume = s.Volume * (crouchOn and 0.4 or 1)
+				end
 			end
 		end
 		if os.clock() < shakeUntil then
