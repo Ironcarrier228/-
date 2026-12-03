@@ -4,12 +4,13 @@
 		"$className": "DataModel",
 		"Workspace": {
 			"$className": "Workspace",
-			"StreamingEnabled": true
+			"$properties": {
+				"StreamingEnabled": true
+			}
 		},
 		"ReplicatedFirst": {
 			"$className": "ReplicatedFirst",
 			"TitleScreen": {
-				"$className": "LocalScript",
 				"$path": "src/replicated-first/TitleScreen.client.luau"
 			}
 		},
@@ -18,11 +19,9 @@
 			"Shared": {
 				"$className": "Folder",
 				"Config": {
-					"$className": "ModuleScript",
 					"$path": "src/shared/Config.luau"
 				},
 				"Audio": {
-					"$className": "ModuleScript",
 					"$path": "src/shared/Audio.luau"
 				}
 			}
@@ -35,11 +34,12 @@
 		},
 		"StarterPlayer": {
 			"$className": "StarterPlayer",
-			"EnableMouseLockOption": false,
+			"$properties": {
+				"EnableMouseLockOption": false
+			},
 			"StarterPlayerScripts": {
 				"$className": "StarterPlayerScripts",
 				"Client": {
-					"$className": "LocalScript",
 					"$path": "src/client/Client.client.luau"
 				}
 			}
@@ -52,7 +52,9 @@
 		},
 		"Lighting": {
 			"$className": "Lighting",
-			"Technology": "Future"
+			"$properties": {
+				"Technology": "Future"
+			}
 		}
 	}
 }

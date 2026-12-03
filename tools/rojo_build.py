@@ -127,6 +127,10 @@ class PlaceBuilder:
 		path = node.get('$path')
 		name = node.get('Name', key)
 		props = [(k, v) for k, v in node.items() if not k.startswith('$') and k != 'Name']
+		# $properties — свойства инстанса (формат Rojo 7); раскладываем их в props
+		extra_props = node.get('$properties')
+		if isinstance(extra_props, dict):
+			props.extend((k, v) for k, v in extra_props.items())
 
 		source = None
 		children_xml = []
