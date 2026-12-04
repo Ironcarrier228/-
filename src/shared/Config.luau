@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.9.4"
+Config.Version = "0.9.5"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 
@@ -265,6 +265,8 @@ Config.SoundVolume = {
 	BB_Whisper = 0.6, BB_Siren = 0.9, BB_Rustle = 0.7, BB_MonsterHum = 0.8, BB_MonsterStep = 0.9,
 	BB_MonsterScream = 0.9, BB_MonsterVanish = 0.7, BB_Sting = 0.8, BB_Downed = 0.8, BB_Revive = 0.7,
 	BB_CarEngine = 0.7, BB_GateMotor = 0.8, BB_Signal = 0.6, BB_UIClick = 0.4, BB_UIConfirm = 0.5,
+	-- v0.9.5: intro cutscene car FX (silent until the .ogg imports exist)
+	BB_CarSkid = 0.8, BB_ForestRustle = 0.5,
 	BB_UIError = 0.5, BB_EndGood = 0.7, BB_EndBad = 0.7, BB_EndMystery = 0.7,
 	-- v0.9: physics / weather / injury sounds (add the BB_*.ogg imports to AudioLibrary; until then they stay silent)
 	BB_DoorCreak = 0.55, BB_DoorSlam = 0.7, BB_DoorBreak = 0.8, BB_WoodHit = 0.6,

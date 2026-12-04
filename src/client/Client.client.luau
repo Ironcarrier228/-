@@ -1160,15 +1160,21 @@ local ring = make("Frame", { Size = UDim2.new(0, MAP_R * 2 + 16, 0, MAP_R * 2 + 
 round(ring, UDim.new(1, 0))
 make("UIGradient", { Rotation = 35, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(200, 160, 90)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(90, 64, 36)), ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 130, 70)) }) }, ring)
 stroke(ring, Color3.fromRGB(20, 14, 10), 2)
-local clip = make("CanvasGroup", { Size = UDim2.new(0, MAP_R * 2, 0, MAP_R * 2), Position = UDim2.new(0, 10, 0, 10), BackgroundColor3 = Color3.fromRGB(14, 26, 20) }, mapRoot)
+-- v0.9.5: the map window really clips now (the 558px canvas used to spill over the
+-- 236px ring), and rotation gets a dedicated pivot: GuiObject.Rotation spins around
+-- an object's CENTER, not its AnchorPoint, so the canvas hangs off a 0x0 pivot pinned
+-- to the window centre — rotating the pivot spins the world around the player exactly.
+local clip = make("Frame", { Size = UDim2.new(0, MAP_R * 2, 0, MAP_R * 2), Position = UDim2.new(0, 10, 0, 10), BackgroundColor3 = Color3.fromRGB(14, 26, 20), ClipsDescendants = true }, mapRoot)
 round(clip, UDim.new(1, 0))
-local canvas = make("Frame", { Size = UDim2.new(0, WORLD * MAP_S, 0, WORLD * MAP_S), BackgroundColor3 = Color3.fromRGB(22, 40, 30), BorderSizePixel = 0 }, clip)
+local pivot = make("Frame", { Size = UDim2.new(0, 0, 0, 0), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 1 }, clip)
+local canvas = make("Frame", { Size = UDim2.new(0, WORLD * MAP_S, 0, WORLD * MAP_S), BackgroundColor3 = Color3.fromRGB(22, 40, 30), BorderSizePixel = 0, ZIndex = 1 }, pivot)
 make("UIGradient", { Rotation = 60, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 160, 150)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 140, 140)) }) }, canvas)
 -- v0.9: ROTATING map. The canvas spins around the player's own map point (smoothly, no
 -- snapping at the ±180 wrap), the player arrow stays centered and always points up —
 -- the world counter-rotates around them. Zoom is a UIScale on the canvas: nothing is
 -- ever rebuilt, so the map stays cheap on mobile and PC alike.
 local mapRot = 0
+local mapTargetRot = 0 -- last valid yaw bearing (pitch never feeds it)
 local mapZoomIdx = math.clamp(Config.Minimap.DefaultIndex or 2, 1, #Config.Minimap.Sizes)
 local mapZoom = Config.Minimap.Sizes[mapZoomIdx]
 local zoomScale = make("UIScale", { Scale = mapZoom }, canvas)
@@ -1302,19 +1308,31 @@ function U.updateMap(root, dt)
 	end
 	local p = root.Position
 	local mx, mz = toMap(p.X, p.Z)
-	-- v0.9: smooth rotation around the player's map point (shortest arc, never snaps)
-	local look = camera.CFrame.LookVector
-	local targetRot = -math.deg(math.atan2(look.X, -look.Z))
-	local diff = (targetRot - mapRot + 540) % 360 - 180
+	-- v0.9.5: smooth rotation around the player's map point (shortest arc, never snaps).
+	-- Yaw only — the pitch component of LookVector is dropped, so looking up/down
+	-- never spins the map; straight up/down keeps the last valid bearing.
+	local lv = camera.CFrame.LookVector
+	local flat = Vector3.new(lv.X, 0, lv.Z)
+	if flat.Magnitude > 0.05 then
+		mapTargetRot = -math.deg(math.atan2(flat.X, -flat.Z))
+	end
+	-- GuiObject.Rotation grows CLOCKWISE on screen (y-down), so the world turns by
+	-- -bearing: facing east (+90) rotates the map -90 and puts +X (east) up.
+	-- The shortest-arc lerp keeps the 0/360 wrap smooth; mapRot is re-wrapped each
+	-- frame so it never accumulates.
+	local diff = (mapTargetRot - mapRot + 540) % 360 - 180
 	mapRot += diff * math.min(1, (dt or 0.016) * (Config.Minimap.RotateLerp or 10))
+	mapRot = (mapRot + 180) % 360 - 180 -- bounded, no per-frame drift
 	local cw = WORLD * MAP_S
 	local pax, paz = mx / cw, mz / cw -- the player's point as a fraction of the canvas
 	canvas.AnchorPoint = Vector2.new(pax, paz)
-	canvas.Position = UDim2.fromScale(0.5, 0.5)
-	canvas.Rotation = mapRot
+	canvas.Position = UDim2.new(0, 0, 0, 0) -- the player point sits on the pivot centre
+	pivot.Rotation = mapRot
 	-- v0.9.3: zoomScale is a UIScale — it only has Scale; zoom pivots around canvas.AnchorPoint
 	zoomScale.Scale = mapZoom
-	-- the arrow keeps pointing up: it IS the view-direction indicator now
+	-- the arrow keeps pointing up: it IS the view-direction indicator now.
+	-- The north mark orbits the rim: rotating by θ (clockwise, y-down) moves the
+	-- north direction (0,-1) to (sinθ, -cosθ).
 	local th = math.rad(mapRot)
 	northMark.Position = UDim2.new(0, MAP_R + math.sin(th) * (MAP_R - 12), 0, MAP_R - math.cos(th) * (MAP_R - 12))
 	-- objective marker: on the map when it is close, pinned to the rim when it is far
@@ -1331,8 +1349,15 @@ function U.updateMap(root, dt)
 		objMark.Visible = dist <= visR
 		objEdge.Visible = dist > visR
 		if objEdge.Visible then
-			local k = (MAP_R - 12) / (dist * mapZoom)
-			objEdge.Position = UDim2.new(0, MAP_R + dx * k, 0, MAP_R + dz * k)
+			-- objEdge lives on the (non-rotating) clip: the canvas-space offset has
+			-- to be turned by mapRot itself (clockwise, y-down) so the pin sits at
+			-- the true screen bearing; the pin is unscaled, so the rim radius needs
+			-- no mapZoom factor.
+			local rr = math.rad(mapRot)
+			local rx = dx * math.cos(rr) - dz * math.sin(rr)
+			local rz = dx * math.sin(rr) + dz * math.cos(rr)
+			local k = (MAP_R - 12) / dist
+			objEdge.Position = UDim2.new(0, MAP_R + rx * k, 0, MAP_R + rz * k)
 			objEdge.TextTransparency = pulse
 		end
 	else

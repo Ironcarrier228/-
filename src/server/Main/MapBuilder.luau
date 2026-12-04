@@ -2080,7 +2080,10 @@ function MapBuilder.build()
 	box(car, Vector3.new(7.1, 0.8, 3), CFrame.new(0, 3.4, 325), Color3.fromRGB(40, 90, 60), Enum.Material.SmoothPlastic)
 	for _, wx in ipairs({ -3.4, 3.4 }) do
 		for _, wz in ipairs({ 325, 335 }) do
-			cyl(car, 1, 1.4, CFrame.new(wx, 1.4, wz), Color3.fromRGB(25, 25, 25), Enum.Material.Rubber)
+			-- v0.9.5: real wheels — cyl() builds an upright disc, so cancel its inner
+			-- 90° tilt to get a horizontal axle along X; named for the drive-off spin
+			local wl = cyl(car, 1, 1.4, CFrame.new(wx, 1.4, wz) * CFrame.Angles(0, 0, -math.pi / 2), Color3.fromRGB(25, 25, 25), Enum.Material.Rubber)
+			wl.Name = "Wheel"
 		end
 	end
 	local beacon = deco(box(car, Vector3.new(3, 0.6, 1), CFrame.new(0, 6.5, 331), Color3.fromRGB(60, 80, 200), Enum.Material.Neon, "Beacon"))
@@ -2481,6 +2484,80 @@ function MapBuilder.build()
 	map.spots.recordBunker = BUO + Vector3.new(4, 4.7, -7)
 	map.spots.tracksNearTent = KO + Vector3.new(14, 0, 4)
 
+	-- ===== v0.9.5: the intro road — a causeway from the station fields to the park =====
+	-- The opening cutscene drives: plaza -> south fields -> this road -> the park
+	-- gate -> the "road" trail into the forest. Between the station fields (z >= 1080)
+	-- and the park skirt (z <= 530) there is empty terrain, so the road is filled in
+	-- as an asphalt causeway, top flush with the y=0 ground everywhere else.
+	-- The waypoint list is raycast-validated here; IntroCut re-validates at play time
+	-- and refuses to spawn the van anywhere without solid ground.
+	do
+		local RA = Vector3.new(110, 0, 1080)
+		local RB = Vector3.new(0, 0, 450)
+		local span = RB - RA
+		local len = span.Magnitude
+		local dir = span.Unit
+		local n = math.max(1, math.floor(len / 14))
+		for i = 0, n do
+			local p = RA + dir * (len * i / n)
+			-- top lands exactly on y=0 like every other pad (region -12..0): terrain is
+			-- voxel-quantised, so a sliver above 0 would raise the road into a 4-stud wall
+			local cf = CFrame.lookAt(Vector3.new(p.X, -6, p.Z), Vector3.new(p.X, -6, p.Z) + dir)
+			safeFill(cf, Vector3.new(30, 12, 20), Enum.Material.Asphalt)
+		end
+		-- waypoints: city exit, causeway samples, park edge, gate, trail, crash point
+		local pts = {
+			Vector3.new(36, 0, 1441.5), Vector3.new(60, 0, 1444), Vector3.new(95, 0, 1445),
+			Vector3.new(114, 0, 1441), Vector3.new(118, 0, 1424), Vector3.new(117, 0, 1380),
+			Vector3.new(115, 0, 1300), Vector3.new(113, 0, 1180), Vector3.new(110, 0, 1082),
+		}
+		for i = 1, n - 1 do
+			if i % 6 == 0 then -- roughly every 85 studs
+				local p = RA + dir * (len * i / n)
+				table.insert(pts, Vector3.new(p.X, 0, p.Z))
+			end
+		end
+		for _, q in ipairs({
+			Vector3.new(2, 0, 430), Vector3.new(8, 0, 398), Vector3.new(9, 0, 360),
+			Vector3.new(9, 0, 322), Vector3.new(5, 0, 302), Vector3.new(0, 0, 272),
+			Vector3.new(6, 0, 230), Vector3.new(14, 0, 190), Vector3.new(20, 0, 160),
+			Vector3.new(28, 0, 138), Vector3.new(38, 0, 118), Vector3.new(44, 0, 106),
+		}) do
+			table.insert(pts, q)
+		end
+		-- dense samples for the tree-free driving corridor (used by the forest loop)
+		local clearPts = {}
+		for i = 1, #pts - 1 do
+			local a, b = pts[i], pts[i + 1]
+			local d = (b - a).Magnitude
+			local steps = math.max(1, math.floor(d / 8))
+			for s = 0, steps do
+				local q = a:Lerp(b, s / steps)
+				table.insert(clearPts, Vector3.new(q.X, 0, q.Z))
+			end
+		end
+		map.introRoute = pts
+		map.introRouteClear = clearPts
+		map.introCrash = Vector3.new(44, 0, 106)
+		map.introRoadA = RA
+		map.introRoadB = RB
+		-- validation: every waypoint needs solid ground under it (warn here; IntroCut
+		-- aborts the cinematic itself if a spawn point is ever unusable)
+		local rayV = RaycastParams.new()
+		rayV.FilterType = Enum.RaycastFilterType.Include
+		rayV.FilterDescendantsInstances = { terrain }
+		local bad = 0
+		for _, q in ipairs(pts) do
+			local hit = workspace:Raycast(Vector3.new(q.X, 60, q.Z), Vector3.new(0, -140, 0), rayV)
+			if not hit or hit.Position.Y < -6 or hit.Position.Y > 30 then
+				bad += 1
+			end
+		end
+		if bad > 0 then
+			warn(("[BlackBor] intro road: %d waypoint(s) without solid ground"):format(bad))
+		end
+	end
+
 	-- ===== Forest: trees avoiding trails and zones =====
 	local keepClear = {}
 	for _, z in ipairs(map.zones) do
@@ -2500,7 +2577,8 @@ function MapBuilder.build()
 		local z = rng:NextNumber(-430, 295)
 		local p = Vector3.new(x, 0, z)
 		local inSwamp = math.abs(x + 185) < 80 and math.abs(z + 120) < 70
-		if not inSwamp and not nearAny(p, allTrails, 9) and not nearAny(p, keepClear, 34) then
+		if not inSwamp and not nearAny(p, allTrails, 9) and not nearAny(p, keepClear, 34)
+			and not (map.introRouteClear and nearAny(p, map.introRouteClear, 10)) then
 			local y = 0
 			local roll = rng:NextNumber()
 			if roll < 0.56 then -- v0.8: no birches any more
@@ -2590,6 +2668,26 @@ function MapBuilder.build()
 	safeFill(CFrame.new(0, -2, -432), Vector3.new(940, 9, 64), Enum.Material.Grass)
 	safeFill(CFrame.new(-432, -2, -60), Vector3.new(64, 9, 900), Enum.Material.Grass)
 	safeFill(CFrame.new(432, -2, -60), Vector3.new(64, 9, 900), Enum.Material.Grass)
+	-- v0.9.5: carve the gate driveway back through the south hill belt. The belt was
+	-- filled after the v0.6 driveway pad, burying the patrol car and blocking the
+	-- intro van's route to the gate. The Air fill removes the belt's top voxel layer
+	-- (y 0..4) across a 32-stud grid-snapped corridor; the floor stays at y=0, so the
+	-- van crosses flat and players walk gate->car without a 4-stud wall. The region
+	-- sits strictly inside y 0..4.45 so no fill semantics can shave the y=0 floor.
+	safeFill(CFrame.new(0, 2.25, 352), Vector3.new(28, 4.4, 92), Enum.Material.Air)
+	-- v0.9.5: the v0.9 hill belts buried the v0.6 patrol car (built against a y=0
+	-- surface). Re-snap it onto the real ground so it never sits "underground".
+	do
+		local carModel = map.car
+		if carModel and carModel.PrimaryPart then
+			local dy = groundY(0, 330) - 0.9 -- wheel bottoms sat 0.9 over the old y=0 reference
+			carModel:PivotTo(carModel:GetPivot() + Vector3.new(0, dy, 0))
+			map.carStartCF = carModel.PrimaryPart.CFrame
+			for i, s in ipairs(map.carSeats) do
+				map.carSeats[i] = s + Vector3.new(0, dy, 0)
+			end
+		end
+	end
 	-- 3) густые лесополосы на холмах (заодно физическая преграда)
 	local function beltTree(x, z, s)
 		local y = groundY(x, z)
@@ -2628,10 +2726,14 @@ function MapBuilder.build()
 			x, z = 444 + rng:NextNumber(-24, 0), rng:NextNumber(-430, 330)
 		end
 		local y = groundY(x, z)
-		local rk = deco(box(bound, Vector3.new(rng:NextNumber(2, 5), rng:NextNumber(1.5, 3.5), rng:NextNumber(2, 5)), CFrame.new(x, y + 0.6, z) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 6.28), rng:NextNumber(-0.2, 0.2)), C.rock, Enum.Material.Rock, "BoundaryRock"))
-		rk.CastShadow = false
-		if rng:NextNumber() < 0.4 then
-			deco(cyl(bound, rng:NextNumber(5, 9), rng:NextNumber(0.4, 0.7), CFrame.new(x + rng:NextNumber(-4, 4), y + 0.5, z + rng:NextNumber(-4, 4)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), math.pi / 2), C.bark, Enum.Material.Wood, "BoundaryLog"))
+		-- v0.9.5: keep the gate driveway, the parked patrol car and the van's berm
+		-- crossing clear of boundary boulders
+		if not (side == 1 and math.abs(x) < 30) then
+			local rk = deco(box(bound, Vector3.new(rng:NextNumber(2, 5), rng:NextNumber(1.5, 3.5), rng:NextNumber(2, 5)), CFrame.new(x, y + 0.6, z) * CFrame.Angles(rng:NextNumber(-0.2, 0.2), rng:NextNumber(0, 6.28), rng:NextNumber(-0.2, 0.2)), C.rock, Enum.Material.Rock, "BoundaryRock"))
+			rk.CastShadow = false
+			if rng:NextNumber() < 0.4 then
+				deco(cyl(bound, rng:NextNumber(5, 9), rng:NextNumber(0.4, 0.7), CFrame.new(x + rng:NextNumber(-4, 4), y + 0.5, z + rng:NextNumber(-4, 4)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), math.pi / 2), C.bark, Enum.Material.Wood, "BoundaryLog"))
+			end
 		end
 	end
 	-- 5) дальние силуэты-гряды (декор за юбкой): мир продолжается
@@ -2639,6 +2741,17 @@ function MapBuilder.build()
 		local a = (k / 56) * math.pi * 2 + rng:NextNumber(-0.05, 0.05)
 		local r = rng:NextNumber(560, 760)
 		local x, z = math.cos(a) * r, math.sin(a) * r - 60
+		-- v0.9.5: keep the intro causeway corridor free of far-ridge silhouettes —
+		-- the road crosses the ridge ring near (13, 570) and a wedge there would
+		-- swallow the van; the gap reads as the pass the road was cut through
+		if map.introRoadA then
+			local pa = Vector3.new(x, 0, z)
+			local ab = map.introRoadB - map.introRoadA
+			local t = math.clamp((pa - map.introRoadA):Dot(ab) / ab:Dot(ab), 0, 1)
+			if (pa - (map.introRoadA + ab * t)).Magnitude < 160 then
+				continue
+			end
+		end
 		local h = rng:NextNumber(46, 110)
 		local ridge = part({
 			Name = "FarRidge",
@@ -2847,6 +2960,11 @@ function MapBuilder.reset(map)
 	map.car:PivotTo(map.carStartCF)
 	map.car.PrimaryPart.Anchored = true
 	for _, d in ipairs(map.car:GetDescendants()) do
+		-- v0.9.5: a drive that was interrupted mid-tween leaves the wheels anchored
+		-- out on the road; release them so the (restored) welds pull them home
+		if d:IsA("BasePart") and d.Name == "Wheel" then
+			d.Anchored = false
+		end
 		if d:IsA("SpotLight") then
 			d.Enabled = false
 		end

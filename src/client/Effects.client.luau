@@ -173,6 +173,13 @@ local heartbeat = loopSound("BB_Heartbeat")
 local breathing = loopSound("BB_Breath")
 local rainSound = loopSound("BB_Rain")
 local rainMuffled = loopSound("BB_RainMuffled")
+-- v0.9.5: intro cutscene car sounds (engine loop, tyre squeal); silent without ids
+local engineSound = loopSound("BB_CarEngine")
+local skidSound = loopSound("BB_CarSkid")
+local forestRustle = loopSound("BB_ForestRustle")
+-- v0.9.5: how deep we are under the canopy (0..1, eased); drives the fog, the
+-- muffled rain and the rustle loop
+local cutForestAmt = 0
 local windSound = loopSound("BB_Wind")
 local slipSound = oneShotSound("BB_Slip")
 local fallSound = oneShotSound("BB_Fall")
@@ -286,12 +293,59 @@ local cutFadeFrame
 -- to first person when the attribute clears (the survivors wake up in the forest).
 local cutCamWanted = false
 local cutCamActive = false
+-- v0.9.5: cabin <-> chase camera state (the C key flips cutWantChase while riding)
+local cutWantChase = false
+local cutCamBlend = 0
+-- v0.9.5: C toggles the cabin view for the chase cam while riding
+UserInputService.InputBegan:Connect(function(input, gpe)
+	if gpe then
+		return
+	end
+	if input.KeyCode ~= Enum.KeyCode.C then
+		return
+	end
+	if cutCamWanted and player:GetAttribute("CutSeated") == true then
+		cutWantChase = not cutWantChase
+		if not cutWantChase then
+			cutCamBlend = 0 -- ease back into the cabin instead of snapping
+		end
+	end
+end)
+local charHidden = false
+local function setCharHidden(hidden)
+	hidden = hidden == true
+	if charHidden == hidden then
+		return
+	end
+	charHidden = hidden
+	local c = player.Character
+	if not c then
+		return
+	end
+	for _, d in ipairs(c:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = hidden and 1 or 0
+		elseif d:IsA("Decal") then
+			d.Transparency = hidden and 1 or 0
+		end
+	end
+end
+player.CharacterAdded:Connect(function()
+	if charHidden then
+		task.defer(setCharHidden, true)
+	end
+end)
 player:GetAttributeChangedSignal("Cutscene"):Connect(function()
 	cutCamWanted = player:GetAttribute("Cutscene") == true
-	if not cutCamWanted and cutCamActive then
-		cutCamActive = false
-		camera.CameraType = Enum.CameraType.Custom
-		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	if not cutCamWanted then
+		if cutCamActive then
+			cutCamActive = false
+			camera.CameraType = Enum.CameraType.Custom
+			player.CameraMode = Enum.CameraMode.LockFirstPerson
+		end
+		cutWantChase = false
+		cutCamBlend = 0
+		setCharHidden(false)
 	end
 end)
 local function updateCutCam(dt)
@@ -305,6 +359,38 @@ local function updateCutCam(dt)
 	if not cutCamActive then
 		cutCamActive = true
 		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	-- v0.9.5: inside the van, the view rides the cabin instead of the chase cam.
+	-- The server welded us to a seat and published the eye offset in chassis-local
+	-- space ("CutSeatPos"); the C key toggles cabin <-> chase, the chase view eases
+	-- back into the cabin so the cutaway never snaps. While seated the character is
+	-- hidden — only the camera rides with the chassis (no per-frame rig writes).
+	local inCar = player:GetAttribute("CutSeated") == true
+	if cutWantChase and inCar then
+		cutWantChase = false -- riding again: leave chase mode
+	end
+	if inCar and not cutWantChase then
+		local seatPos = player:GetAttribute("CutSeatPos")
+		if type(seatPos) == "vector" then
+			local chassis = car.PrimaryPart
+			if chassis then
+				cutCamActive = true
+				camera.CameraType = Enum.CameraType.Scriptable
+				-- the welded passenger rig rides along hidden; the camera IS the view
+				-- (no per-frame rig writes — the weld is server-side and physics-owned)
+				setCharHidden(true)
+				cutCamBlend = math.min(1, cutCamBlend + dt * 0.9)
+				-- vibration: the engine shakes the cabin; it grows with speed
+				local vib = 0.018 + math.clamp(car:GetAttribute("Speed") or 0, 0, 60) / 60 * 0.02
+				local eye = chassis.CFrame * (seatPos * CFrame.new(
+					(math.random() - 0.5) * vib,
+					(math.random() - 0.5) * vib,
+					0
+				))
+				camera.CFrame = camera.CFrame:Lerp(eye, cutCamBlend)
+				return
+			end
+		end
 	end
 	-- the car's front faces local -Z: sit above and behind, looking where it drives
 	local chase = car:GetPivot() * CFrame.new(0, 11, 26)
@@ -354,6 +440,31 @@ fx.OnClientEvent:Connect(function(kind, arg)
 	elseif kind == "cut_explode" then
 		cutShake = math.max(cutShake, 0.45)
 		playThunderNow(0.32)
+	elseif kind == "cut_boom" and type(arg) == "table" then
+		-- v0.9.5: server explosion cue — the sound lands after a distance delay
+		-- (speed of sound), the shake scales with power and falls off with distance
+		local power = tonumber(arg.power) or 1
+		local radius = tonumber(arg.radius) or 24
+		local pos = arg.pos
+		local dist = 1e6
+		if type(pos) == "vector" and camera then
+			dist = (camera.CFrame.Position - pos).Magnitude
+		end
+		local near = math.clamp(1 - dist / (radius * 6), 0.05, 1)
+		task.delay(dist / 343, function()
+			local s = oneShotSound("BB_Thunder")
+			if s then
+				s.Volume = math.clamp((Config.SoundVolume.BB_Thunder or 0.85) * (0.55 + power * 0.35) * near, 0.05, 1)
+				s.PlaybackSpeed = 0.72 + 0.3 * (1 - math.clamp(power / 2, 0, 1))
+				s:Play()
+				task.delay(6, function()
+					if s.Parent then
+						s:Destroy()
+					end
+				end)
+			end
+		end)
+		cutShake = math.max(cutShake, (0.35 + power * 0.55) * near)
 	elseif kind == "cut_crash" then
 		cutShake = math.max(cutShake, 0.55)
 		playThunderNow(0.45)
@@ -372,6 +483,37 @@ fx.OnClientEvent:Connect(function(kind, arg)
 		playThunderNow(0.25)
 		if rainSound then
 			rainSound.PlaybackSpeed = 1.25
+		end
+	elseif kind == "cut_engine" then
+		-- v0.9.5: engine loop on/off + pitch that follows the van's speed attribute
+		if engineSound then
+			engineSound.Volume = arg == true and (Config.SoundVolume.BB_CarEngine or 0.7) or 0
+			if arg == true then
+				engineSound:Play()
+			end
+		end
+	elseif kind == "cut_skid" then
+		-- v0.9.5: tyre squeal on/off (the server says when the drift is on)
+		if skidSound then
+			skidSound.Volume = arg == true and (Config.SoundVolume.BB_CarSkid or 0.8) or 0
+			if arg == true then
+				skidSound:Play()
+			end
+		end
+	elseif kind == "cut_forest" then
+		-- v0.9.5: entering the tree line — rustle; the fog/rain/rustle amounts
+		-- ease in RenderStepped (cutForestAmt), one-shot crack here
+		player:SetAttribute("CutForest", arg == true)
+		local s = oneShotSound("BB_Rustle")
+		if s and s.SoundId ~= "" then
+			s.Volume = (Config.SoundVolume.BB_Rustle or 0.7) * 0.8
+			s.PlaybackSpeed = 0.85 + math.random() * 0.2
+			s:Play()
+			task.delay(4, function()
+				if s.Parent then
+					s:Destroy()
+				end
+			end)
 		end
 	elseif kind == "weather" and type(arg) == "table" then
 		weather.name = arg.name or weather.name
@@ -657,6 +799,11 @@ task.spawn(function()
 				if math.abs(p.X - sw.center.X) < sw.size.X / 2 + 20 and math.abs(p.Z - sw.center.Z) < sw.size.Y / 2 + 20 then
 					fogEnd = fogEnd * 0.55 -- denser fog deep in the swamp
 				end
+				-- v0.9.5: intro drive — the canopy closes in ahead of the tree line
+				-- (cutForestAmt eases with the cut_forest cue), fog and mood thicken
+				if cutCamWanted and cutForestAmt > 0.01 then
+					fogEnd = fogEnd * (1 - cutForestAmt * 0.5)
+				end
 			end
 			Lighting.FogEnd = fogEnd
 			local fs = workspace:GetAttribute("BB_FogStart")
@@ -672,6 +819,12 @@ RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
 	-- v0.9.4: cutscene chase cam first, so everything below (shake, slip) stacks on top
 	updateCutCam(dt)
+	-- v0.9.5: canopy depth eases toward the server's cut_forest flag
+	local forestWant = (cutCamWanted and player:GetAttribute("CutForest") == true) and 1 or 0
+	cutForestAmt += (forestWant - cutForestAmt) * math.min(1, dt * 0.7)
+	if cutForestAmt < 0.005 and forestWant == 0 then
+		cutForestAmt = 0
+	end
 	-- ease the rain intensity toward the server target (smooth on every client)
 	if math.abs(weather.target - weather.intensity) > 0.005 then
 		weather.intensity += (weather.target - weather.intensity) * math.min(1, dt * 0.35)
@@ -736,10 +889,14 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- rain audio: outdoor bed vs muffled indoor, volume follows intensity
+	-- rain audio: outdoor bed vs muffled indoor, volume follows intensity.
+	-- v0.9.5: during the intro, the canopy (cut_forest) muffles the rain and the
+	-- van cabin damps it further while riding.
 	if rainSound and rainMuffled then
-		local targetOut = indoor and 0 or (Config.SoundVolume.BB_Rain or 0.5) * weather.intensity
-		local targetIn = indoor and (Config.SoundVolume.BB_RainMuffled or 0.32) * weather.intensity or 0
+		local canopy = cutCamWanted and player:GetAttribute("CutForest") == true
+		local rideDamp = player:GetAttribute("CutSeated") == true and 0.5 or 1
+		local targetOut = (indoor and 0 or (Config.SoundVolume.BB_Rain or 0.5) * weather.intensity) * (canopy and 0.3 or 1) * rideDamp
+		local targetIn = (indoor and (Config.SoundVolume.BB_RainMuffled or 0.32) * weather.intensity or 0) * rideDamp
 		rainSound.Volume += (targetOut - rainSound.Volume) * math.min(1, dt * 1.5)
 		rainMuffled.Volume += (targetIn - rainMuffled.Volume) * math.min(1, dt * 1.5)
 		if not rainSound.IsPlaying and rainSound.Volume > 0.02 then
@@ -747,6 +904,40 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		if not rainMuffled.IsPlaying and rainMuffled.Volume > 0.02 then
 			rainMuffled:Play()
+		end
+	end
+	-- v0.9.5: engine pitch follows the van's speed attribute; the squeal fades out
+	-- when the skid cue goes off; the forest rustle breathes under the canopy
+	if cutCamWanted then
+		local car2 = workspace:FindFirstChild("BB_IntroCar")
+		if engineSound and engineSound.IsPlaying then
+			local spd = car2 and (car2:GetAttribute("Speed") or 0) or 0
+			local pitch = 0.85 + math.clamp(spd, 0, 55) / 55 * 0.55
+			engineSound.PlaybackSpeed += (pitch - engineSound.PlaybackSpeed) * math.min(1, dt * 4)
+		end
+		if skidSound and skidSound.IsPlaying then
+			if not car2 or car2:GetAttribute("Skid") ~= true then
+				skidSound.Volume *= math.exp(-8 * dt)
+				if skidSound.Volume < 0.02 then
+					skidSound.Volume = 0
+					skidSound:Stop()
+				end
+			else
+				skidSound.PlaybackSpeed = 0.92 + math.random() * 0.16
+			end
+		end
+		if cutForestAmt and player:GetAttribute("CutForest") == true and cutForestAmt > 0 then
+			local s = forestRustle
+			if s then
+				local target = (Config.SoundVolume.BB_ForestRustle or 0.5) * cutForestAmt * 0.5
+				s.Volume += (target - s.Volume) * math.min(1, dt * 2)
+				if not s.IsPlaying and s.Volume > 0.02 then
+					s.PlaybackSpeed = 0.85 + math.random() * 0.3
+					s:Play()
+				end
+			end
+		elseif forestRustle and forestRustle.Volume > 0.02 then
+			forestRustle.Volume *= math.exp(-2 * dt)
 		end
 	end
 	if windSound then

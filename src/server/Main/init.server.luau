@@ -1288,7 +1288,70 @@ local function departCar()
 	m.departing = true
 	notifyTeam("The car is moving!", "good")
 	local body = map.car.PrimaryPart
-	TweenService:Create(body, TweenInfo.new(7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = body.CFrame * CFrame.new(0, 0, 160) }):Play()
+	-- v0.9.5: drive the real surface instead of one straight tween: sample the
+	-- ground every 16 studs so the car climbs the hill belt and never floats or
+	-- sinks; the wheels spin at the matching rate on their (now horizontal) axles.
+	local z0 = body.Position.Z
+	local pts = { body.CFrame }
+	for k = 1, 10 do
+		local z = z0 + 16 * k
+		pts[#pts + 1] = CFrame.new(body.Position.X, MapBuilder.groundY(body.Position.X, z) + 2.3, z)
+	end
+	local wheels = {}
+	for _, d in ipairs(map.car:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name == "Wheel" then
+			local weld = nil
+			for _, w in ipairs(d:GetChildren()) do
+				if w:IsA("WeldConstraint") and w.Part1 == d then
+					weld = w
+				end
+			end
+			wheels[#wheels + 1] = { part = d, rel = body.CFrame:Inverse() * d.CFrame, weld = weld }
+			-- anchor the wheels while driving: the tween moves the body, our writes
+			-- move the wheels, and anchored parts stay out of the weld solver's way
+			d.Anchored = true
+		end
+	end
+	local spin = 0
+	task.spawn(function()
+		local t = 0
+		while t < 7 and body.Parent and not m.ended do
+			t += 0.05
+			task.wait(0.05)
+			spin += 0.82 -- ~160 studs / 7 s over a 1.4-stud wheel radius
+			for _, w in ipairs(wheels) do
+				if w.part.Parent then
+					w.part.CFrame = body.CFrame * w.rel * CFrame.Angles(spin, 0, 0)
+				end
+			end
+		end
+	end)
+	for i = 2, #pts do
+		if m.ended or not body.Parent then
+			break
+		end
+		local dur = 7 / (#pts - 1)
+		local style = i == 2 and Enum.EasingStyle.Quad or Enum.EasingStyle.Linear
+		local dirn = i == 2 and Enum.EasingDirection.In or Enum.EasingDirection.Out
+		TweenService:Create(body, TweenInfo.new(dur, style, dirn), { CFrame = pts[i] }):Play()
+		task.wait(dur)
+		if not body.Parent then
+			break
+		end
+	end
+	-- settle: rebuild the wheel welds fresh at their final pose, then let physics own them
+	for _, w in ipairs(wheels) do
+		if w.weld and w.weld.Parent then
+			w.weld:Destroy()
+		end
+		if w.part.Parent and body.Parent then
+			local nw = Instance.new("WeldConstraint")
+			nw.Part0 = body
+			nw.Part1 = w.part
+			nw.Parent = w.part
+		end
+		w.part.Anchored = false
+	end
 	task.delay(5, function()
 		if m.ended then
 			return
@@ -1533,6 +1596,8 @@ handlers.towerPanel = function(player, ps, prompt)
 	end
 	m.signalSent = true
 	prompt.Enabled = false
+	-- v0.9.5: the engine starts the moment the car pulls up
+	map.carEngine:SetAttribute("Running", true)
 	map.towerSiren:Play()
 	threatEvent("towerSignal", prompt.Parent.Position)
 	notifyTeam("Signal sent! The siren carries across the forest — it is coming to the tower.", "warn")
@@ -1681,20 +1746,135 @@ handlers.car = function(player, ps, prompt)
 		return
 	end
 	m.boarded[player] = true
-	ps.status = "boarded"
+	ps.status = "boarding" -- actions lock while the climb-in plays
 	setFlash(player, ps, false)
-	player.Character:PivotTo(CFrame.new(seat) * CFrame.Angles(0, math.pi, 0))
-	local w = Instance.new("WeldConstraint")
-	w.Name = "SeatWeld"
-	w.Part0 = map.car.PrimaryPart
-	w.Part1 = root
-	w.Parent = root
 	syncPS(player, ps)
-	notifyTeam(player.DisplayName .. " is in the car.", "good")
+	notifyTeam(player.DisplayName .. " is getting in the car.", "good")
 	if not m.firstBoardAt then
 		m.firstBoardAt = now()
 	end
 	markDirty()
+
+	-- v0.9.5: an animated climb-in instead of an instant teleport — turn to the
+	-- car, walk to the door side, step up over the sill onto the seat, then weld.
+	-- The character is anchored only while the scripted motion runs, so it stays
+	-- a real, visible object in Workspace the whole time; a guaranteed fallback
+	-- seats the player even if anything interrupts the scene.
+	task.spawn(function()
+		local c = player.Character
+		local hum = c and c:FindFirstChildOfClass("Humanoid")
+		local r = c and c:FindFirstChild("HumanoidRootPart")
+		local body = map.car and map.car.PrimaryPart
+		local finished = false
+		local function finish()
+			if finished then
+				return
+			end
+			finished = true
+			if not (c and c.Parent and c:FindFirstChild("HumanoidRootPart") and body and body.Parent) then
+				return
+			end
+			local rr = c.HumanoidRootPart
+			c:PivotTo(CFrame.new(seat) * CFrame.Angles(0, math.pi, 0))
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+				end
+			end
+			if not rr:FindFirstChild("SeatWeld") then
+				local w = Instance.new("WeldConstraint")
+				w.Name = "SeatWeld"
+				w.Part0 = body
+				w.Part1 = rr
+				w.Parent = rr
+			end
+			if hum and hum.Parent == c then
+				hum.WalkSpeed = 0
+				hum.JumpPower = 0
+			end
+			ps.status = "boarded"
+			syncPS(player, ps)
+			notifyTeam(player.DisplayName .. " is in the car.", "good")
+			markDirty()
+		end
+		if not (c and hum and r and body) then
+			finish()
+			return
+		end
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			end
+		end
+		hum.WalkSpeed = 0
+		hum.JumpPower = 0
+		local seatCF = CFrame.new(seat) * CFrame.Angles(0, math.pi, 0)
+		local side = seat.X >= body.Position.X and 1 or -1
+		local ok, err = pcall(function()
+			-- 1) turn to the car and walk up to its side
+			local standX = body.Position.X + side * 4.8
+			local gy = MapBuilder.groundY(standX, seat.Z)
+			local standPos = Vector3.new(standX, gy + 3, seat.Z)
+			local from = r.CFrame
+			local flatFrom = Vector3.new(from.X, 0, from.Z)
+			local flatStand = Vector3.new(standPos.X, 0, standPos.Z)
+			local walkDir = flatStand - flatFrom
+			local dist = walkDir.Magnitude
+			local dur = math.clamp(dist / 8, 0.5, 2.6)
+			local steps = 10
+			for s = 1, steps do
+				if not (c.Parent and r.Parent) then
+					return
+				end
+				local t = s / steps
+				local k = t * t * (3 - 2 * t)
+				local pos = from.Position:Lerp(standPos, k)
+				local lookT
+				if walkDir.Magnitude > 0.5 then
+					lookT = flatFrom + walkDir.Unit * 5
+				else
+					lookT = flatFrom + Vector3.new(0, 0, 1) * 5
+				end
+				lookT = Vector3.new(lookT.X, pos.Y, lookT.Z)
+				lookT = lookT:Lerp(Vector3.new(body.Position.X, pos.Y, body.Position.Z), k)
+				r.CFrame = CFrame.lookAt(pos, lookT)
+				task.wait(dur / steps)
+			end
+			if not (c.Parent and r.Parent) then
+				return
+			end
+			r.CFrame = CFrame.lookAt(standPos, Vector3.new(body.Position.X, standPos.Y, body.Position.Z))
+			task.wait(0.3) -- a beat at the door
+			-- 2) climb: stand -> sill -> above the seat -> seat, leaning in
+			local sill = Vector3.new(body.Position.X + side * 2.8, seat.Y - 1.2, seat.Z)
+			local above = seatCF.Position + Vector3.new(0, 2.2, 0)
+			local legs = { { standPos, sill }, { sill, above }, { above, seatCF.Position } }
+			for _, leg in ipairs(legs) do
+				for s = 1, 7 do
+					if not (c.Parent and r.Parent) then
+						return
+					end
+					local t = s / 7
+					local k = t * t * (3 - 2 * t)
+					local pos = leg[1]:Lerp(leg[2], k)
+					local lean = math.sin(k * math.pi) * 22
+					local lookDir = seatCF.Position - pos
+					if lookDir.Magnitude < 0.4 then
+						lookDir = body.CFrame.lookAt(body.CFrame.Position, body.CFrame.Position + Vector3.new(0, 0, 1)).LookVector
+					end
+					r.CFrame = CFrame.lookAt(pos, pos + Vector3.new(lookDir.X, 0, lookDir.Z)) * CFrame.Angles(math.rad(-lean), 0, 0)
+					task.wait(0.07)
+				end
+			end
+			if c.Parent and r.Parent then
+				r.CFrame = seatCF
+			end
+		end)
+		if not ok then
+			warn("[BlackBor] boarding animation failed: " .. tostring(err))
+		end
+		finish()
+	end)
 end
 
 handlers.bunkerDoor = function(player, ps, prompt)
