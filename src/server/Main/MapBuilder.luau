@@ -25,7 +25,15 @@ local C = {
 	warm = Color3.fromRGB(255, 200, 130), red = Color3.fromRGB(200, 60, 50),
 }
 
+local partMade = 0
 local function part(props, parent)
+	-- v0.9.7.4: the map is thousands of parts; on slow machines a single build
+	-- thread can exhaust Roblox's per-thread execution budget. One yield per 400
+	-- parts keeps the build moving without a measurable wall-clock cost.
+	partMade += 1
+	if partMade % 400 == 0 then
+		task.wait()
+	end
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
@@ -3474,11 +3482,17 @@ function MapBuilder.build()
 		for _, q in ipairs(map.introRoute) do
 			local hit = workspace:Raycast(Vector3.new(q.X, 60, q.Z), Vector3.new(0, -140, 0), rayV)
 			if not hit or hit.Position.Y < -6 or hit.Position.Y > 30 then
-				bad += 1
+				-- v0.9.7.4: terrain-only miss is not proof of void — filled pads and
+				-- causeway slabs count too. Re-check against everything before calling
+				-- the waypoint groundless (IntroCut still re-validates at play time).
+				local hit2 = workspace:Raycast(Vector3.new(q.X, 60, q.Z), Vector3.new(0, -140, 0))
+				if not hit2 or hit2.Position.Y < -6 or hit2.Position.Y > 30 then
+					bad += 1
+				end
 			end
 		end
 		if bad > 0 then
-			warn(("[BlackBor] intro road: %d waypoint(s) without solid ground"):format(bad))
+			warn(("[BlackBor] intro road: %d/%d waypoint(s) without solid ground"):format(bad, #map.introRoute))
 		end
 	end
 

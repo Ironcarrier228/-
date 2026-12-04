@@ -304,7 +304,12 @@ function Doors.start(map)
 	chipFolder.Parent = map.root
 
 	local found = 0
+	local seen = 0
 	for _, d in ipairs(map.root:GetDescendants()) do
+		seen += 1
+		if seen % 500 == 0 then
+			task.wait() -- never burn the whole execution budget in one sweep
+		end
 		if d:IsA("BasePart") and d:GetAttribute("BB_Door") then
 			local hinge = d.Parent and d.Parent:FindFirstChild("DoorHinge")
 			if hinge then

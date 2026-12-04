@@ -86,10 +86,17 @@ end
 -- ===================== v0.9: world systems =====================
 -- Each system is isolated: a failure in one logs a warning but never takes the server down.
 local function startSystem(name, fn, ...)
-	local ok, err = pcall(fn, ...)
-	if not ok then
-		warn("[BlackBor] system failed to start: " .. name .. " — " .. tostring(err))
-	end
+	-- v0.9.7.4: each system starts on its OWN thread. Roblox kills a thread that
+	-- never yields ("Script timeout: exhausted allowed execution time"); when that
+	-- happened inline it took the whole main chunk with it — no match loop, no
+	-- prompts, no players. Spawned, a timeout can only ever kill that one system.
+	local args = { ... } -- '...' is not visible inside the spawned closure
+	task.spawn(function()
+		local ok, err = pcall(fn, table.unpack(args))
+		if not ok then
+			warn("[BlackBor] system failed to start: " .. name .. " — " .. tostring(err))
+		end
+	end)
 end
 startSystem("Doors", Doors.start, map)
 startSystem("Weather", WeatherSys.start, map, R)

@@ -136,6 +136,7 @@ local function scatterProps()
 		if #props >= P.Max then
 			break
 		end
+		task.wait() -- one yield per cluster: keeps this start thread far under the budget
 		if rng:NextNumber() < 0.6 then
 			local n = rng:NextNumber() < 0.3 and 2 or 1
 			for _ = 1, n do
@@ -192,7 +193,12 @@ end
 -- ===================== sway tagging (client animates, server only tags) =====================
 local function tagSway()
 	local lanterns, ferns, bushes = 0, 0, 0
+	local seen = 0
 	for _, d in ipairs(mapRoot:GetDescendants()) do
+		seen += 1
+		if seen % 1500 == 0 then
+			task.wait() -- never burn the whole execution budget in one sweep
+		end
 		local name = d.Name
 		if d:IsA("BasePart") and name == "LanternGlass" and lanterns < 24 then
 			lanterns += 1
