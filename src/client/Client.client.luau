@@ -1312,8 +1312,7 @@ function U.updateMap(root, dt)
 	canvas.AnchorPoint = Vector2.new(pax, paz)
 	canvas.Position = UDim2.fromScale(0.5, 0.5)
 	canvas.Rotation = mapRot
-	zoomScale.AnchorPoint = Vector2.new(pax, paz)
-	zoomScale.Position = UDim2.fromScale(pax, paz)
+	-- v0.9.3: zoomScale is a UIScale — it only has Scale; zoom pivots around canvas.AnchorPoint
 	zoomScale.Scale = mapZoom
 	-- the arrow keeps pointing up: it IS the view-direction indicator now
 	local th = math.rad(mapRot)
@@ -1494,9 +1493,16 @@ function U.toggleShiftLock()
 	setShiftLock(not shiftLockOn)
 end
 
+local lobbyFlash = false -- v0.9.3: the torch works in the lobby too (local state, no battery drain)
+
 local ACTIONS = {
 	Flashlight = function()
-		R.Request:FireServer("flash")
+		if inMatch() then
+			R.Request:FireServer("flash")
+		else
+			lobbyFlash = not lobbyFlash
+			playOnce("BB_FlashClick")
+		end
 	end,
 	Battery = function()
 		R.Request:FireServer("battery")
@@ -2088,8 +2094,13 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- local flashlight: held in the right hand, follows the camera with a little sway; aim up, down, anywhere
-	local flashOn = player:GetAttribute("Flash") == true and active
-	local showVM = playing and active and not inEnding and settings.gfx ~= "off"
+	local flashOn
+	if playing then
+		flashOn = player:GetAttribute("Flash") == true and active
+	else
+		flashOn = lobbyFlash -- v0.9.3: torch in hand from the very first second of the lobby
+	end
+	local showVM = not inEnding and settings.gfx ~= "off"
 	if showVM then
 		local camCF = camera.CFrame
 		local delta = lastCamCF:ToObjectSpace(camCF)

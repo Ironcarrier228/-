@@ -27,6 +27,7 @@ local WeatherSys = require(script:WaitForChild("Weather"))
 local SlipSys = require(script:WaitForChild("Slip"))
 local BloodSys = require(script:WaitForChild("Blood"))
 local PropsSys = require(script:WaitForChild("Props"))
+local IntroCut = require(script:WaitForChild("IntroCut"))
 
 -- ===================== logging (no spam) =====================
 local lastLog = {}
@@ -261,16 +262,6 @@ local function leaveParty(player)
 end
 
 -- ===================== poses (procedural when no animation IDs) =====================
-local function rootJoint(character)
-	local lower = character:FindFirstChild("LowerTorso")
-	if lower and lower:FindFirstChild("Root") then
-		return lower.Root
-	end
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	return hrp and hrp:FindFirstChild("RootJoint")
-end
-
-local baseC0 = setmetatable({}, { __mode = "k" })
 local baseHip = setmetatable({}, { __mode = "k" })
 
 local function setPose(player, pose)
@@ -278,31 +269,26 @@ local function setPose(player, pose)
 		return
 	end
 	player:SetAttribute("Pose", pose)
-	local character = player.Character
 	local hum = getHum(player)
-	local joint = character and rootJoint(character)
-	if not (hum and joint) then
+	if not hum then
 		return
 	end
-	baseC0[joint] = baseC0[joint] or joint.C0
+	-- v0.9.3: Motor6D.C0 is read-only in the current client ("Property is read only"),
+	-- so poses are expressed purely through HipHeight; the lying-down view is sold
+	-- client-side by a camera roll (Effects.client.luau)
 	baseHip[hum] = baseHip[hum] or hum.HipHeight
-	local c0, hip = baseC0[joint], baseHip[hum]
+	local hip = baseHip[hum]
 	local anim = Config.Animations
 	if pose == "downed" and anim.Downed == 0 then
 		hum.HipHeight = 0.2
-		joint.C0 = c0 * CFrame.new(0, -1.2, 0) * CFrame.Angles(math.rad(-80), 0, 0)
 	elseif pose == "crouch" and anim.Crouch == 0 then
 		hum.HipHeight = hip * 0.55
-		joint.C0 = c0 * CFrame.Angles(math.rad(-18), 0, 0)
 	elseif pose == "sprint" and anim.Run == 0 then
 		hum.HipHeight = hip
-		joint.C0 = c0 * CFrame.Angles(math.rad(-9), 0, 0)
 	elseif pose == "tired" and anim.Tired == 0 then
 		hum.HipHeight = hip
-		joint.C0 = c0 * CFrame.Angles(math.rad(-14), 0, 0)
 	else
 		hum.HipHeight = hip
-		joint.C0 = c0
 	end
 end
 
@@ -1011,6 +997,29 @@ local function sendToLobby(player)
 	end
 end
 
+-- v0.9.4: put a player at the forest spawn — used immediately when the cutscene is
+-- disabled, and by the cutscene itself once the car has crashed
+local function placeInForest(p, i)
+	local cf = map.startCF * CFrame.new((i - 3.5) * 3, 0, 0)
+	pcall(function()
+		p:RequestStreamAroundAsync(cf.Position)
+	end)
+	local c = p.Character
+	if c then
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored = false
+			end
+		end
+		c:PivotTo(cf)
+	end
+	local hum = getHum(p)
+	if hum then
+		hum.WalkSpeed = Config.WalkSpeed
+		hum.JumpPower = 50
+	end
+end
+
 local function startMatch(team)
 	local m = {
 		id = HttpService:GenerateGUID(false),
@@ -1065,13 +1074,10 @@ local function startMatch(team)
 		local hum = getHum(p)
 		if hum then
 			hum.WalkSpeed = Config.WalkSpeed
-		end
-		local cf = map.startCF * CFrame.new((i - 3.5) * 3, 0, 0)
-		pcall(function()
-			p:RequestStreamAroundAsync(cf.Position)
-		end)
-		if p.Character then
-			p.Character:PivotTo(cf)
+			if Config.Intro and Config.Intro.Enabled then
+				-- the cutscene owns movement until the crash; placeInForest restores it
+				hum.JumpPower = 0
+			end
 		end
 		syncPS(p, ps)
 		setPose(p, "stand")
@@ -1079,6 +1085,15 @@ local function startMatch(team)
 		local prof = profiles[p]
 		if prof then
 			prof.data.lastClass = ps.class
+		end
+	end
+	-- v0.9.4: match-start cutscene — the team rides the crash intro into the forest;
+	-- with Config.Intro.Enabled = false everyone is placed immediately instead
+	if Config.Intro and Config.Intro.Enabled then
+		IntroCut.play({ map = map, R = R, team = team, placeInForest = placeInForest })
+	else
+		for i, p in ipairs(team) do
+			placeInForest(p, i)
 		end
 	end
 	task.delay(12, function()

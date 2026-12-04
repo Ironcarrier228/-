@@ -1,11 +1,12 @@
--- Black Pine v0.8: the title screen. Runs from ReplicatedFirst, so it shows before anything else
--- loads: black screen, a big red title, "PRESS ANY KEY TO CONTINUE". It waits for the game to
--- load, then for a key / click / tap, then fades out. Sets LocalPlayer attribute "IntroDone".
+-- Black Pine v0.9.4: the title flow. Runs from ReplicatedFirst, before anything else loads:
+--   1) a horror-content WARNING ("это хоррор-игра") with an acknowledge button,
+--   2) then the title with a LOADING bar,
+--   3) then a PLAY button; clicking it fades out and sets LocalPlayer "IntroDone",
+--      which lets the server drop the team into the match-start cutscene.
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 pcall(function()
@@ -59,8 +60,7 @@ ts.Thickness = 3
 ts.Transparency = 1
 ts.Parent = title
 local sub = text({ Text = "THE FOREST REMEMBERS", Font = Enum.Font.Creepster, TextColor3 = Color3.fromRGB(150, 20, 20), Position = UDim2.fromScale(0.5, 0.55), Size = UDim2.fromScale(0.5, 0.06) })
-local press = text({ Text = "PRESS ANY KEY TO CONTINUE", Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(200, 200, 200), Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromScale(0.4, 0.03) })
-local loading = text({ Text = "LOADING THE FOREST…", Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(120, 120, 120), Position = UDim2.fromScale(0.5, 0.8), Size = UDim2.fromScale(0.3, 0.025) })
+local loadText = text({ Text = "ЗАГРУЗКА ЛЕСА… 0%", Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(120, 120, 120), Position = UDim2.fromScale(0.5, 0.68), Size = UDim2.fromScale(0.4, 0.03) })
 local tip = text({ Text = "", Font = Enum.Font.SpecialElite, TextColor3 = Color3.fromRGB(110, 110, 110), Position = UDim2.fromScale(0.5, 0.93), Size = UDim2.fromScale(0.6, 0.025) })
 local tips = {
 	"If the radio speaks with a friend's voice, ask where they are.",
@@ -70,90 +70,167 @@ local tips = {
 }
 tip.Text = tips[math.random(1, #tips)]
 
-gui.Parent = player:WaitForChild("PlayerGui")
+-- loading bar
+local barBg = Instance.new("Frame")
+barBg.AnchorPoint = Vector2.new(0.5, 0.5)
+barBg.Position = UDim2.fromScale(0.5, 0.74)
+barBg.Size = UDim2.fromScale(0.36, 0.012)
+barBg.BackgroundColor3 = Color3.fromRGB(30, 26, 24)
+barBg.BorderSizePixel = 0
+barBg.BackgroundTransparency = 1
+barBg.Parent = bg
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.fromScale(0, 1)
+barFill.BackgroundColor3 = Color3.fromRGB(150, 20, 16)
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+local barCorner = Instance.new("UICorner")
+barCorner.CornerRadius = UDim.new(0.5, 0)
+barCorner.Parent = barBg
 
-local function tween(o, t, props, style)
-	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
+-- ===================== buttons =====================
+local function button(labelText, posY, onPick)
+	local b = Instance.new("TextButton")
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Position = UDim2.fromScale(0.5, posY)
+	b.Size = UDim2.fromScale(0.34, 0.055)
+	b.BackgroundColor3 = Color3.fromRGB(58, 12, 10)
+	b.BorderSizePixel = 0
+	b.Text = labelText
+	b.Font = Enum.Font.GothamBold
+	b.TextColor3 = Color3.fromRGB(226, 214, 190)
+	b.TextScaled = true
+	b.AutoButtonColor = false
+	b.Parent = bg
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 6)
+	c.Parent = b
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromRGB(120, 24, 20)
+	s.Thickness = 2
+	s.Parent = b
+	b.MouseEnter:Connect(function()
+		TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(96, 20, 16) }):Play()
+	end)
+	b.MouseLeave:Connect(function()
+		TweenService:Create(b, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(58, 12, 10) }):Play()
+	end)
+	b.Activated:Connect(onPick)
+	return b
+end
+
+-- ===================== stage 1: the warning =====================
+local warn = Instance.new("Frame")
+warn.Size = UDim2.fromScale(1, 1)
+warn.BackgroundColor3 = Color3.fromRGB(8, 4, 4)
+warn.BorderSizePixel = 0
+warn.Parent = bg
+warn.DisplayOrder = 5
+
+local warnStripe = Instance.new("Frame")
+warnStripe.AnchorPoint = Vector2.new(0.5, 0.5)
+warnStripe.Position = UDim2.fromScale(0.5, 0.3)
+warnStripe.Size = UDim2.fromScale(0.62, 0.004)
+warnStripe.BackgroundColor3 = Color3.fromRGB(150, 20, 16)
+warnStripe.BorderSizePixel = 0
+warnStripe.Parent = warn
+
+local warnTitle = text({ Text = "ВНИМАНИЕ", Font = Enum.Font.Creepster, TextColor3 = Color3.fromRGB(196, 16, 16), Position = UDim2.fromScale(0.5, 0.2), Size = UDim2.fromScale(0.6, 0.1) })
+warnTitle.TextTransparency = 0
+warnTitle.Parent = warn
+local warnBody = text({
+	Text = "ЭТО ХОРРОР-ИГРА.\nТемнота, тишина перед бурей, скримеры, громкие звуки и психологическое давление.\nНе рекомендуется детям и впечатлительным.\n\nTHIS IS A HORROR GAME: darkness, jumpscares, loud sounds and\npsychological pressure. Player discretion advised.",
+	Font = Enum.Font.GothamMedium,
+	TextColor3 = Color3.fromRGB(190, 180, 170),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromScale(0.72, 0.3),
+})
+warnBody.TextTransparency = 0
+warnBody.Parent = warn
+
+local warnBtn = button("ПОНЯТНО — Я ГОТОВ", 0.72, function() end)
+warnBtn.Parent = warn
+
+-- ===================== stage 2: loading, then PLAY =====================
+local playBtn = button("ИГРАТЬ", 0.82, function() end)
+playBtn.Visible = false
+
+local function tween(o, t, props)
+	local tw = TweenService:Create(o, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
 	tw:Play()
 	return tw
 end
 
--- fade in: small text, then the title slams in, then the haze
-task.wait(0.4)
-tween(top, 1.2, { TextTransparency = 0.1 })
-task.wait(0.7)
-title.Size = UDim2.fromScale(0.95, 0.27)
-tween(title, 0.9, { TextTransparency = 0, Size = UDim2.fromScale(0.8, 0.22) }, Enum.EasingStyle.Back)
-tween(ts, 0.9, { Transparency = 0.2 })
-tween(haze, 2, { BackgroundTransparency = 0.2 })
-task.wait(0.6)
-tween(sub, 1.2, { TextTransparency = 0.05 })
-tween(tip, 1.5, { TextTransparency = 0.2 })
-tween(loading, 0.8, { TextTransparency = 0.2 })
+local stage = "warn"
+local loadDone = false
 
--- flicker the title now and then, like a dying bulb
-local alive = true
-task.spawn(function()
-	while alive do
-		task.wait(math.random(15, 45) / 10)
-		for _ = 1, math.random(1, 3) do
-			if not alive then
-				break
-			end
-			title.TextTransparency = 0.6
-			title.Position = UDim2.fromScale(0.5 + (math.random() - 0.5) * 0.01, 0.4)
-			task.wait(0.05)
-			title.TextTransparency = 0
-			title.Position = UDim2.fromScale(0.5, 0.4)
-			task.wait(0.08)
+local function startLoading()
+	if stage ~= "warn" then
+		return
+	end
+	stage = "loading"
+	tween(warn, 0.6, { BackgroundTransparency = 1 })
+	tween(warnStripe, 0.6, { BackgroundTransparency = 1 })
+	tween(warnTitle, 0.5, { TextTransparency = 1 })
+	tween(warnBody, 0.5, { TextTransparency = 1 })
+	tween(warnBtn, 0.4, { BackgroundTransparency = 1 })
+	task.delay(0.7, function()
+		warn:Destroy()
+	end)
+	tween(top, 0.8, { TextTransparency = 0 })
+	tween(title, 0.9, { TextTransparency = 0 })
+	tween(ts, 0.9, { Transparency = 0.25 })
+	tween(sub, 0.9, { TextTransparency = 0 })
+	tween(haze, 1.2, { BackgroundTransparency = 0.55 })
+	tween(loadText, 0.6, { TextTransparency = 0 })
+	tween(barBg, 0.6, { BackgroundTransparency = 0 })
+	tween(tip, 1.2, { TextTransparency = 0 })
+	task.spawn(function()
+		for i = 1, 28 do
+			task.wait(0.1)
+			local pct = math.floor((i / 28) * 100)
+			barFill.Size = UDim2.fromScale(i / 28, 1)
+			loadText.Text = "ЗАГРУЗКА ЛЕСА… " .. pct .. "%"
 		end
-	end
-end)
-
-if not game:IsLoaded() then
-	game.Loaded:Wait()
+		loadDone = true
+		loadText.Text = "ЛЕС ГОТОВ"
+		playBtn.Visible = true
+		playBtn.BackgroundTransparency = 0
+	end)
 end
-task.wait(0.5)
-tween(loading, 0.3, { TextTransparency = 1 })
 
--- "PRESS ANY KEY" pulses until something is pressed
-local pulse = true
-task.spawn(function()
-	while pulse do
-		tween(press, 0.9, { TextTransparency = 0.05 }, Enum.EasingStyle.Sine)
-		task.wait(0.95)
-		if not pulse then
-			break
-		end
-		tween(press, 0.9, { TextTransparency = 0.7 }, Enum.EasingStyle.Sine)
-		task.wait(0.95)
+local function startGame()
+	if stage ~= "loading" or not loadDone then
+		return
 	end
-end)
-
-local pressed = false
-local conn = UserInputService.InputBegan:Connect(function(input)
-	local t = input.UserInputType
-	if t == Enum.UserInputType.Keyboard or t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch or t == Enum.UserInputType.Gamepad1 then
-		pressed = true
-	end
-end)
-while not pressed do
-	RunService.RenderStepped:Wait()
+	stage = "done"
+	local cover = Instance.new("Frame")
+	cover.Size = UDim2.fromScale(1, 1)
+	cover.BackgroundColor3 = Color3.new(0, 0, 0)
+	cover.BorderSizePixel = 0
+	cover.BackgroundTransparency = 1
+	cover.DisplayOrder = 50
+	cover.Parent = bg
+	tween(cover, 1.0, { BackgroundTransparency = 0 })
+	task.delay(1.1, function()
+		player:SetAttribute("IntroDone", true)
+	end)
+	task.delay(1.6, function()
+		gui:Destroy()
+	end)
 end
-conn:Disconnect()
-pulse = false
-alive = false
 
--- fade out: the title rises and burns away, then the black lifts
-tween(press, 0.3, { TextTransparency = 1 })
-tween(tip, 0.3, { TextTransparency = 1 })
-tween(top, 0.6, { TextTransparency = 1 })
-tween(sub, 0.6, { TextTransparency = 1 })
-tween(title, 1, { TextTransparency = 1, Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.9, 0.25) })
-tween(ts, 1, { Transparency = 1 })
-tween(haze, 1, { BackgroundTransparency = 1 })
-task.wait(0.8)
-player:SetAttribute("IntroDone", true)
-tween(bg, 1.2, { BackgroundTransparency = 1 })
-task.wait(1.3)
-gui:Destroy()
+warnBtn.Activated:Connect(startLoading)
+playBtn.Activated:Connect(startGame)
+UserInputService.InputBegan:Connect(function(input, gpe)
+	if gpe then
+		return
+	end
+	if stage == "warn" and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		startLoading()
+	elseif stage == "loading" and loadDone and (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.Space) then
+		startGame()
+	end
+end)
+
+gui.Parent = player:WaitForChild("PlayerGui")

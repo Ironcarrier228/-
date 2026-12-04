@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.4.0"
+Config.Version = "0.9.4"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 
@@ -385,6 +385,10 @@ Config.Weather = {
 	WetReflectance = 0.22,  -- блик мокрого асфальта/земли
 	PuddleMax = 22,         -- максимум луж на карте
 }
+
+-- v0.9.4: стартовая кинематическая сцена (окно взрывается — машина — погоня —
+-- переворот — пробуждение в лесу). Enabled=false — мгновенный спавн в лесу
+Config.Intro = { Enabled = true }
 
 -- Мини-карта: вращающаяся карта; Sizes — ступени масштаба (коэффициенты), DefaultIndex — какая активна
 Config.Minimap = {

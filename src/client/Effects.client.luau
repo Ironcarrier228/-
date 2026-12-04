@@ -27,9 +27,28 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Audio = require(Shared:WaitForChild("Audio"))
 
+local TweenService = game:GetService("TweenService")
+
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local mobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- a quick thunder-ish crack for cutscene beats (silent without an uploaded BB_Thunder)
+local function playThunderNow(vol)
+	local s = Audio.make("BB_Thunder", workspace, {})
+	if s.SoundId == "" then
+		s:Destroy()
+		return
+	end
+	s.Volume = vol
+	s.PlaybackSpeed = 0.9 + math.random() * 0.2
+	s:Play()
+	task.delay(4, function()
+		if s.Parent then
+			s:Destroy()
+		end
+	end)
+end
 
 -- ===================== tiny helpers =====================
 local function newInstance(className, props, parent)
@@ -214,7 +233,21 @@ local splashEmitter = newInstance("ParticleEmitter", {
 	Enabled = false,
 	LightEmission = 0,
 	LightInfluence = 0,
-}, rainCell)
+}, nil)
+
+-- v0.9.3: ParticleEmitter has no WorldPosition — the splash rides on a hidden anchor
+-- part that we teleport to the ground under the camera once per frame
+local splashAnchor = newInstance("Part", {
+	Name = "BB_SplashAnchor",
+	Size = Vector3.new(0.2, 0.2, 0.2),
+	Transparency = 1,
+	Anchored = true,
+	CanCollide = false,
+	CanQuery = false,
+	CanTouch = false,
+	CFrame = CFrame.new(0, -200, 0),
+}, workspace)
+splashEmitter.Parent = splashAnchor
 
 -- ===================== weather state =====================
 -- `weather.intensity` eases toward `weather.target` so even a late join (or a phase
@@ -238,10 +271,79 @@ local fx = remotes:WaitForChild("Fx")
 
 -- slip camera impulse (declared before the handlers so closures capture the local)
 local slipImpulse = nil
-local playSlipAnims -- forward declaration; the animation section fills it in
+-- forward declaration; the animation section fills it in
+local playSlipAnims
+
+-- v0.9.4: match-start cutscene cues (the cut_* kinds are fired by the server
+-- IntroCut module; see ServerScriptService.Main.IntroCut). cutShake drives the
+-- camera shake in updateCamera; cutFade drives the black-out overlay.
+local cutShake = 0
+local cutFade = false
+local cutFadeFrame
+local function ensureCutFade()
+	if cutFadeFrame and cutFadeFrame.Parent then
+		return cutFadeFrame
+	end
+	local f = gui:FindFirstChild("BB_CutFade")
+	if not f then
+		f = Instance.new("Frame")
+		f.Name = "BB_CutFade"
+		f.Size = UDim2.fromScale(1, 1)
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BackgroundTransparency = 1
+		f.BorderSizePixel = 0
+		f.ZIndex = 50
+		f.Visible = false
+		f.Parent = gui
+	end
+	cutFadeFrame = f
+	return f
+end
 
 fx.OnClientEvent:Connect(function(kind, arg)
-	if kind == "weather" and type(arg) == "table" then
+	if kind == "cut_shake" then
+		cutShake = math.max(cutShake, type(arg) == "number" and arg or 0.3)
+	elseif kind == "cut_fade" then
+		cutFade = true
+		local f = ensureCutFade()
+		if f then
+			f.Visible = true
+			TweenService:Create(f, TweenInfo.new(0.6), { BackgroundTransparency = 0 }):Play()
+		end
+	elseif kind == "cut_end" then
+		cutFade = false
+		local f = ensureCutFade()
+		if f then
+			TweenService:Create(f, TweenInfo.new(1.2), { BackgroundTransparency = 1 }):Play()
+			task.delay(1.4, function()
+				if f.Parent and not cutFade then
+					f.Visible = false
+				end
+			end)
+		end
+	elseif kind == "cut_explode" then
+		cutShake = math.max(cutShake, 0.45)
+		playThunderNow(0.32)
+	elseif kind == "cut_crash" then
+		cutShake = math.max(cutShake, 0.55)
+		playThunderNow(0.45)
+		if rainSound then
+			rainSound.PlaybackSpeed = 1.15
+		end
+	elseif kind == "cut_car" then
+		if rainSound then
+			rainSound.PlaybackSpeed = 1.1
+		end
+	elseif kind == "cut_board" then
+		if playSlipAnims then
+			playSlipAnims(0.75)
+		end
+	elseif kind == "cut_chase" then
+		playThunderNow(0.25)
+		if rainSound then
+			rainSound.PlaybackSpeed = 1.25
+		end
+	elseif kind == "weather" and type(arg) == "table" then
 		weather.name = arg.name or weather.name
 		weather.target = arg.intensity or 0
 		weather.windSpeed = arg.windSpeed or weather.windSpeed
@@ -556,7 +658,7 @@ RunService.RenderStepped:Connect(function(dt)
 		table.insert(splashExclude, ch)
 	end
 	local hit = workspace:Raycast(camera.CFrame.Position + Vector3.new(0, 6, 0), Vector3.new(0, -80, 0), splashParams)
-	splashEmitter.WorldPosition = hit and Vector3.new(0, hit.Position.Y - camera.CFrame.Position.Y, 0) or Vector3.new(0, -30, 0)
+	splashAnchor.CFrame = hit and CFrame.new(camera.CFrame.Position.X, hit.Position.Y, camera.CFrame.Position.Z) or CFrame.new(0, -200, 0)
 
 	-- severe wound presentation: we multiply the final CFrame, so this never fights the
 	-- main script's CameraOffset lerp (that one moves the rig, this moves the view)
@@ -565,6 +667,26 @@ RunService.RenderStepped:Connect(function(dt)
 		local sway = math.sin(t * 1.7) * 0.05 * w + math.sin(t * 0.9 + 1.3) * 0.04 * w
 		local roll = math.sin(t * 1.1 + 0.5) * 1.1 * w
 		camera.CFrame = camera.CFrame * CFrame.new(sway * 0.4, sway * 0.25, 0) * CFrame.Angles(0, 0, math.rad(roll))
+	end
+
+	-- v0.9.3: the downed pose is sold by the view — the camera lies on its side
+	-- (Motor6D.C0 is read-only in the current client, so the server can't tilt the rig)
+	if player:GetAttribute("Pose") == "downed" then
+		camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(74), 0, math.rad(6))
+	end
+
+	-- v0.9.4: cutscene shake — a decaying random offset, applied after the
+	-- head-bob/pose work and before the slip impulse
+	if cutShake > 0.001 then
+		cutShake *= math.exp(-2.4 * dt)
+		if cutShake < 0.004 then
+			cutShake = 0
+		end
+		camera.CFrame = camera.CFrame * CFrame.new(
+			(math.random() - 0.5) * cutShake,
+			(math.random() - 0.5) * cutShake,
+			0
+		) * CFrame.Angles(0, 0, (math.random() - 0.5) * cutShake * 0.5)
 	end
 
 	-- slip impulse: a short, damped camera kick on top of everything
