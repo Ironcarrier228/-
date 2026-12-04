@@ -1703,6 +1703,7 @@ handlers.towerPanel = function(player, ps, prompt)
 			end
 		end
 		map.prompts.car.Enabled = true
+		notifyTeam("The evacuation car is here — hold E at the door for a second and a half to get in.", "good")
 		markDirty()
 	end)
 	markDirty()
@@ -1832,6 +1833,7 @@ handlers.car = function(player, ps, prompt)
 	m.boarded[player] = true
 	m.seatOf[player] = seat
 	ps.status = "boarding" -- actions lock while the climb-in plays
+	ps.boardedAt = now() -- watchdog anchor: a stuck climb-in must not lock the team out
 	setFlash(player, ps, false)
 	syncPS(player, ps)
 	notifyTeam(player.DisplayName .. " is getting in the car.", "good")
@@ -2107,7 +2109,21 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		return
 	end
 	local ps = match.players[player]
-	if not ps or not (ps.status == "active" or (ps.status == "holding" and kind == "winch")) then
+	if not ps then
+		return
+	end
+	-- v0.9.7.2: never reject a press silently. The winch holder cannot leave yet
+	-- (the gate needs their hands), and the car prompt needs a 1.5 s hold — say so.
+	if ps.status == "holding" then
+		if kind == "car" then
+			notify(player, "You are holding the winch — the gate stays open only while you hold it. Press the winch again to let go, then hold E at the car door.", "warn")
+			return
+		end
+		if kind ~= "winch" then
+			return
+		end
+	end
+	if not (ps.status == "active" or (ps.status == "holding" and kind == "winch")) then
 		return
 	end
 	if not promptIsLegit(prompt, player, ps) then
@@ -2797,6 +2813,17 @@ local function tickWorld(dt)
 			end
 		end
 	end
+	-- v0.9.7.2: a climb-in that never finished (respawn, interruption, error) must
+	-- not hold the whole team at the door: after 6 s of "boarding" the status falls
+	-- back to active and the character stands beside the car, ready to press again
+	for _, p in ipairs(matchPlayers()) do
+		local ps = m.players[p]
+		if ps and ps.status == "boarding" and ps.boardedAt and now() - ps.boardedAt > 6 then
+			ps.status = "active"
+			ps.boardedAt = nil
+			syncPS(p, ps)
+		end
+	end
 	-- the car leaves when everyone who can board has boarded (or after a wait)
 	if m.carArrived and m.firstBoardAt and not m.departing then
 		local waiting = false
@@ -2940,7 +2967,7 @@ local function onCharacter(player, character)
 	local ps = match and not match.ended and match.players[player]
 	if ps then
 		-- respawned mid-match (fell, reset, rejoined): back at the ranger station
-		if ps.status == "downed" or ps.status == "boarded" then
+		if ps.status == "downed" or ps.status == "boarded" or ps.status == "boarding" then
 			ps.status = "active"
 			removeRevivePrompt(player)
 		end
