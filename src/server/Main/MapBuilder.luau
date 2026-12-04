@@ -627,6 +627,11 @@ local function setupLighting()
 	Lighting.ExposureCompensation = 0.15
 	Lighting.GlobalShadows = true
 	pcall(function()
+		-- v0.9.6: Future technology gives soft shadow edges everywhere; the lobby's many
+		-- local lights stay shadowless (see light()) so mobile cost does not explode.
+		Lighting.Technology = Enum.Technology.Future
+	end)
+	pcall(function()
 		Lighting.ShadowSoftness = 0.35
 	end)
 	local sky = Instance.new("Sky")
@@ -650,9 +655,9 @@ local function setupLighting()
 	cc.TintColor = Color3.fromRGB(205, 220, 245)
 	cc.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
-	bloom.Intensity = 0.85
-	bloom.Size = 30
-	bloom.Threshold = 0.95
+	bloom.Intensity = 0.58 -- v0.9.6: was 0.85/30/0.95 — neon lamps bloomed into acid halos
+	bloom.Size = 26
+	bloom.Threshold = 1.05
 	bloom.Parent = Lighting
 	local dof = Instance.new("DepthOfFieldEffect")
 	dof.FarIntensity = 0.14
@@ -1176,7 +1181,27 @@ local function buildLobby(root)
 	end
 	-- v0.8: the south wall has a doorway (x 17..23) out to the night plaza
 	local DOOR_X0, DOOR_X1, DOOR_H = 17, 23, 10
-	wall(Vector3.new(DOOR_X0 + W / 2, H, 1), at((DOOR_X0 - W / 2) / 2, H / 2 + 1, D / 2))
+	-- v0.9.6: the hall's south wall gets a wide window onto the night plaza (opening x -16..-4,
+	-- y 5.5..10.5). The wall is rebuilt from four bands around the opening instead of one slab.
+	do
+		local WX0, WX1, WY0, WY1 = -16, -4, 5.5, 10.5
+		local segW, segC = DOOR_X0 + W / 2, (DOOR_X0 - W / 2) / 2 -- x -36..17
+		box(L, Vector3.new(segW, WY0 - 1, 1), at(segC, (1 + WY0) / 2, D / 2), panel, Enum.Material.Concrete)
+		box(L, Vector3.new(segW, H + 1 - WY1, 1), at(segC, (WY1 + H + 1) / 2, D / 2), wallpaper, Enum.Material.Plaster)
+		box(L, Vector3.new(WX0 + W / 2, WY1 - WY0, 1), at((-W / 2 + WX0) / 2, (WY0 + WY1) / 2, D / 2), wallpaper, Enum.Material.Plaster)
+		box(L, Vector3.new(DOOR_X0 - WX1, WY1 - WY0, 1), at((WX1 + DOOR_X0) / 2, (WY0 + WY1) / 2, D / 2), wallpaper, Enum.Material.Plaster)
+		local sGlass = box(L, Vector3.new(WX1 - WX0, WY1 - WY0, 0.2), at((WX0 + WX1) / 2, (WY0 + WY1) / 2, D / 2 + 0.45), Color3.fromRGB(190, 210, 225), Enum.Material.Glass, "PlazaWindow")
+		sGlass.Transparency = 0.93
+		sGlass.CastShadow = false
+		deco(box(L, Vector3.new(0.25, WY1 - WY0, 0.3), at((WX0 + WX1) / 2 - 3, (WY0 + WY1) / 2, D / 2 + 0.45), panelDark, Enum.Material.Wood))
+		deco(box(L, Vector3.new(0.25, WY1 - WY0, 0.3), at((WX0 + WX1) / 2 + 3, (WY0 + WY1) / 2, D / 2 + 0.45), panelDark, Enum.Material.Wood))
+		deco(box(L, Vector3.new(WX1 - WX0, 0.25, 0.3), at((WX0 + WX1) / 2, (WY0 + WY1) / 2, D / 2 + 0.45), panelDark, Enum.Material.Wood))
+		box(L, Vector3.new(WX1 - WX0 + 1.4, 0.4, 1.7), at((WX0 + WX1) / 2, WY0 - 0.1, D / 2 - 0.5), panelDark, Enum.Material.Wood, "PlazaWindowSill")
+		deco(box(L, Vector3.new(WX1 - WX0 + 1, 0.3, 0.3), at((WX0 + WX1) / 2, WY1 + 0.7, D / 2 - 0.75), Color3.fromRGB(40, 40, 40), Enum.Material.Metal))
+		for _, cx in ipairs({ WX0 + 1.3, WX1 - 1.3 }) do -- cafe curtains
+			deco(box(L, Vector3.new(2.4, WY1 - WY0 + 0.6, 0.18), at(cx, (WY0 + WY1) / 2 + 0.3, D / 2 - 0.72), Color3.fromRGB(120, 45, 40), Enum.Material.Fabric))
+		end
+	end
 	wall(Vector3.new(W / 2 - DOOR_X1, H, 1), at((DOOR_X1 + W / 2) / 2, H / 2 + 1, D / 2))
 	box(L, Vector3.new(DOOR_X1 - DOOR_X0, H - DOOR_H, 1), at((DOOR_X0 + DOOR_X1) / 2, (H + 1 + DOOR_H + 1) / 2, D / 2), wallpaper, M_PLASTER, "OverDoor")
 	wall(Vector3.new(1, H, D), at(-W / 2, H / 2 + 1, 0))
@@ -1203,10 +1228,14 @@ local function buildLobby(root)
 		light(bulb, 48, 2.2, C.warm)
 		local _ = shade
 	end
-	local _stove = box(L, Vector3.new(4, 5, 4), at(30, 3.5, 17), Color3.fromRGB(36, 36, 38), Enum.Material.Metal, "Stove")
-	deco(cyl(L, H - 6, 0.6, at(30, (H + 6) / 2, 17), Color3.fromRGB(36, 36, 38), Enum.Material.Metal))
-	local glow = deco(box(L, Vector3.new(2, 1.4, 0.2), at(30, 2.8, 14.9), Color3.fromRGB(255, 120, 50), Enum.Material.Neon))
-	light(glow, 18, 1.3, Color3.fromRGB(255, 140, 70))
+	-- v0.9.6: the stove moved to the north-east corner — its old spot (30,·,17) is now
+	-- the entrance vestibule. Brick hearth pad, a taller flue that reaches the new roof,
+	-- glow faces +Z into the hall; the flicker loop lives in the animation section below.
+	local _stove = box(L, Vector3.new(4, 5, 4), at(31, 3.5, -19), Color3.fromRGB(36, 36, 38), Enum.Material.Metal, "Stove")
+	deco(cyl(L, 21, 0.6, at(31, 16.5, -19), Color3.fromRGB(36, 36, 38), Enum.Material.Metal))
+	local glow = deco(box(L, Vector3.new(2, 1.4, 0.2), at(31, 2.8, -16.9), Color3.fromRGB(255, 120, 50), Enum.Material.Neon))
+	local stoveLight = light(glow, 18, 1.3, Color3.fromRGB(255, 140, 70))
+	deco(box(L, Vector3.new(6.5, 0.24, 6), at(31, 1.12, -19), Color3.fromRGB(96, 60, 48), Enum.Material.Brick, "HearthStone"))
 
 	-- lounge: rug, sofa, armchairs, coffee table
 	deco(box(L, Vector3.new(16, 0.1, 11), at(-14, 1.05, 12), Color3.fromRGB(120, 48, 40), Enum.Material.Fabric, "Rug"))
@@ -1444,8 +1473,8 @@ local function buildLobby(root)
 		deco(box(L, Vector3.new(0.05, 0.05, (b2 - a2).Magnitude), CFrame.lookAt((a2 + b2) / 2 + off, b2 + off), Color3.fromRGB(170, 20, 20), Enum.Material.SmoothPlastic))
 	end
 	local _cork = cork
-	-- gathering spot
-	local gather = deco(cyl(L, 0.1, 6, at(0, 1.05, -6), Color3.fromRGB(150, 120, 60), Enum.Material.Fabric))
+	-- gathering spot — v0.9.6: moved onto the briefing dais (the team assembles before a match)
+	local gather = deco(cyl(L, 0.1, 6, at(0, 2.28, -14), Color3.fromRGB(150, 120, 60), Enum.Material.Fabric))
 	gather.Name = "GatherSpot"
 	gather.Transparency = 1 -- v0.6: the runner rug marks the spot now
 	-- ===== quartermaster's stall: counter, register, lamp, shelves with stock, pegboard, sign =====
@@ -1625,8 +1654,8 @@ local function buildLobby(root)
 	end
 	-- wood pile and logs by the stove, side tables with lamps in the lounge
 	for row = 0, 2 do
-		for k = 0, 3 - row do
-			deco(part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 0.9, 0.9), CFrame = at(31 - k * 0.95 - row * 0.47, 1.45 + row * 0.8, 20.6) * CFrame.Angles(0, math.pi / 2, 0), Color = Color3.fromRGB(110, 80, 55), Material = Enum.Material.Wood }, L))
+		for k = 0, 2 - row do -- v0.9.6: log pile follows the stove to the north-east corner
+			deco(part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 0.9, 0.9), CFrame = at(26.5 + k * 0.95 + row * 0.47, 1.45 + row * 0.8, -20.9) * CFrame.Angles(0, math.pi / 2, 0), Color = Color3.fromRGB(110, 80, 55), Material = Enum.Material.Wood }, L))
 		end
 	end
 	for _, x in ipairs({ -31, -4.5 }) do
@@ -1637,7 +1666,8 @@ local function buildLobby(root)
 		light(shade, 14, 1.1, C.warm)
 	end
 	-- framed pictures and a deer-free trophy: an old ranger badge in a frame
-	for k, pos in ipairs({ at(-12, 10.5, D / 2 - 0.65), at(-6, 10.5, D / 2 - 0.65), at(28, 9.5, D / 2 - 0.65) }) do
+	-- v0.9.6: pictures re-hung around the new plaza window (west of the door) and the vestibule
+	for k, pos in ipairs({ at(-30, 10.5, D / 2 - 0.65), at(-22, 10.5, D / 2 - 0.65), at(25.5, 6.5, D / 2 - 0.65) }) do
 		deco(box(L, Vector3.new(2.6, 2, 0.15), pos, panelDark, Enum.Material.Wood))
 		deco(box(L, Vector3.new(2.2, 1.6, 0.05), pos * CFrame.new(0, 0, -0.1), ({ Color3.fromRGB(70, 90, 80), Color3.fromRGB(110, 100, 80), Color3.fromRGB(200, 170, 80) })[k], Enum.Material.SmoothPlastic))
 	end
@@ -1723,7 +1753,20 @@ local function buildLobby(root)
 	local shell = model("ConcreteShell", L)
 	local SH = H + 3 -- outer walls rise above the roof as a parapet
 	local outer = Color3.fromRGB(104, 104, 100)
-	box(shell, Vector3.new(DOOR_X0 + W / 2 + 2, SH + 1, 1), at((DOOR_X0 - W / 2 - 2) / 2, SH / 2 - 0.5, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
+	-- v0.9.6: OuterSouth split into four bands around the new plaza window (x -16..-4, y 5.5..10.5)
+	do
+		local SW0, SW1 = -W / 2 - 2, DOOR_X0 -- -38..17 outer span
+		local sc, sw = (SW0 + SW1) / 2, SW1 - SW0
+		box(shell, Vector3.new(sw, 6.5, 1), at(sc, 2.25, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
+		box(shell, Vector3.new(sw, SH - 10.5, 1), at(sc, (10.5 + SH) / 2, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
+		box(shell, Vector3.new(-16 - SW0, 5, 1), at((SW0 - 16) / 2, 8, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
+		box(shell, Vector3.new(SW1 + 4, 5, 1), at((-4 + SW1) / 2, 8, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
+		deco(box(shell, Vector3.new(13.6, 0.4, 1.6), at(-10, 5.3, D / 2 + 1.6), Color3.fromRGB(90, 90, 86), Enum.Material.Concrete, "OuterSill"))
+		for _, fx in ipairs({ -16.4, -3.6 }) do
+			deco(box(shell, Vector3.new(0.5, 6, 1.4), at(fx, 8, D / 2 + 1.4), Color3.fromRGB(70, 70, 66), Enum.Material.Concrete))
+		end
+		deco(box(shell, Vector3.new(13.6, 0.5, 1.4), at(-10, 10.8, D / 2 + 1.4), Color3.fromRGB(70, 70, 66), Enum.Material.Concrete))
+	end
 	box(shell, Vector3.new(W / 2 + 2 - DOOR_X1, SH + 1, 1), at((DOOR_X1 + W / 2 + 2) / 2, SH / 2 - 0.5, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
 	box(shell, Vector3.new(DOOR_X1 - DOOR_X0, SH - DOOR_H - 1, 1), at((DOOR_X0 + DOOR_X1) / 2, (SH + DOOR_H + 1) / 2, D / 2 + 1), outer, Enum.Material.Concrete, "OuterSouth")
 	-- the doorway: steel frame, two glass doors slid open, a lit sign and a lamp outside
@@ -1764,8 +1807,15 @@ local function buildLobby(root)
 	-- window ledges outside, roof slab, a rusty vent and an antenna on the roof
 	box(shell, Vector3.new(W + 4, 0.4, 1), at(0, WIN_LO - 0.2, -D / 2 - 2), Color3.fromRGB(90, 90, 86), Enum.Material.Concrete, "Ledge")
 	box(shell, Vector3.new(W + 2, 1, D + 2), at(0, H + 1.5, 0), Color3.fromRGB(80, 80, 78), Enum.Material.Concrete, "Roof")
-	box(shell, Vector3.new(4, 3, 4), at(-20, H + 3.5, 8), C.rust, Enum.Material.CorrodedMetal, "RoofVent")
+	-- v0.9.6: a pitched metal roof rises above the flat slab; the parapet hides the eaves and
+	-- the ridge reads against the sky. The stove flue pierces the north slope into a brick stack.
+	gableRoof(shell, at(0, H + 2, 0), W + 2, 40, 7, C.roof)
+	box(shell, Vector3.new(2.6, 4, 2.6), at(31, 26, -19), Color3.fromRGB(122, 74, 58), Enum.Material.Brick, "ChimneyStack")
+	deco(box(shell, Vector3.new(3.1, 0.35, 3.1), at(31, 28.2, -19), Color3.fromRGB(96, 96, 92), Enum.Material.Concrete, "ChimneyCap"))
+	box(shell, Vector3.new(4, 3, 4), at(-20, H + 5.6, 8), C.rust, Enum.Material.CorrodedMetal, "RoofVent") -- v0.9.6: raised above the new pitched roof
 	box(shell, Vector3.new(0.3, 16, 0.3), at(24, H + 10, -10), C.metal, Enum.Material.Metal, "Antenna")
+	-- v0.9.6: red aircraft beacon on the mast top (blink loop lives in the animation section)
+	local mastBeacon = deco(part({ Name = "MastBeacon", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.1, 1.1), CFrame = at(24, H + 18.4, -10), Color = Color3.fromRGB(255, 50, 40), Material = Enum.Material.Neon }, shell))
 	-- paved apron under and around the building: no terrain grass can poke through the floor
 	safeFill(at(0, -6, 0), Vector3.new(W + 8, 12, D + 8), Enum.Material.Pavement)
 
@@ -1803,7 +1853,7 @@ local function buildLobby(root)
 	for _, x in ipairs({ -32, -16, 16, 32 }) do
 		sconce(x, -D / 2 + 0.9)
 	end
-	for _, x in ipairs({ -30, -16, -2, 12 }) do
+	for _, x in ipairs({ -34, -18, -6, 12 }) do -- v0.9.6: shifted clear of the new plaza window (x -16..-4) and the clock pendulum (x -2)
 		sconce(x, D / 2 - 0.9)
 	end
 	-- фонари на фасаде по бокам от стеклянных дверей (не пересекаются с ними)
@@ -1824,6 +1874,520 @@ local function buildLobby(root)
 		local sp = light(head, 44, 2.5, Color3.fromRGB(255, 224, 175), "SpotLight")
 		sp.Face = Enum.NormalId.Bottom
 		sp.Angle = 115
+	end
+
+	-- ===================== v0.9.6: lobby rebuild — vestibule, watch loft, briefing dais,
+	-- west radio corridor, supplies arch, entrance porch and the "living lobby" passes.
+	-- Everything here is procedural (see LOBBY_ASSETS.md); helpers and the warm palette
+	-- are shared with the rest of the station. Zones:
+	--   vestibule  x 10..36,  z 14..23  (entrance hall under the watch loft)
+	--   loft       x 27.8..36, y 8.5..9.5, z 14..23 (stairs at x 24.2..27.6)
+	--   dais       x -12..12, z -22..-10, top y 2.2 (briefing / game-choice zone)
+	--   corridor   x -36..-22, z -23..-2 (radio room, west wall)
+	-- =====================
+
+	-- ===== entrance vestibule (half-wall partitions keep the hall's light and sightlines) =====
+	local vestWood = Color3.fromRGB(74, 54, 40)
+	local function vestHalfWall(size, cf) -- two-tone half wall + cap + slat railing on top
+		box(L, Vector3.new(size.X, 2.5, size.Z), cf * CFrame.new(0, -size.Y / 2 + 1.25, 0), panel, Enum.Material.Concrete)
+		box(L, Vector3.new(size.X, size.Y - 2.5, size.Z), cf * CFrame.new(0, 1.25, 0), wallpaper, Enum.Material.Plaster)
+		deco(box(L, size + Vector3.new(0.24, 0.26, 0.24), cf * CFrame.new(0, size.Y / 2 + 0.13, 0), vestWood, Enum.Material.WoodPlanks, "VestCap"))
+		local long = math.max(size.X, size.Z)
+		local along = size.X >= size.Z
+		for s = -long / 2 + 0.8, long / 2 - 0.8, 1.6 do
+			local off = if along then CFrame.new(s, size.Y / 2 + 1.05, 0) else CFrame.new(0, size.Y / 2 + 1.05, s)
+			deco(box(L, Vector3.new(0.14, 1.6, 0.14), cf * off, vestWood, Enum.Material.Wood))
+		end
+		deco(box(L, if along then Vector3.new(long, 0.14, 0.3) else Vector3.new(0.3, 0.14, long), cf * CFrame.new(0, size.Y / 2 + 1.9, 0), vestWood, Enum.Material.Wood, "VestRail"))
+	end
+	vestHalfWall(Vector3.new(6, 4.2, 0.6), at(13, 3.1, 14)) -- west of the opening (x 10..16)
+	vestHalfWall(Vector3.new(14, 4.2, 0.6), at(29, 3.1, 14)) -- east of the opening (x 22..36); door path x 16..22
+	vestHalfWall(Vector3.new(0.6, 4.2, 9), at(10, 3.1, 18.5)) -- return wall separating the lounge side
+	-- checker tile floor (granite / warm concrete), laid over the boards
+	local tileA, tileB = Color3.fromRGB(58, 58, 56), Color3.fromRGB(92, 88, 80)
+	for ix = 0, 9 do
+		for iz = 0, 3 do
+			deco(box(L, Vector3.new(2.38, 0.08, 1.85), at(11.84 + ix * 2.48, 1.04, 15.5 + iz * 1.95),
+				(ix + iz) % 2 == 0 and tileA or tileB, Enum.Material.Granite, "VestTile"))
+		end
+	end
+	-- welcome mat under the door
+	local vestMat = deco(box(L, Vector3.new(6, 0.12, 2.4), at(20, 1.06, 21.2), Color3.fromRGB(52, 30, 26), Enum.Material.Fabric, "WelcomeMat"))
+	surfaceText(vestMat, Enum.NormalId.Top, "BLACK PINE RANGER STATION", Vector2.new(360, 70), Color3.fromRGB(196, 178, 140))
+	-- coat hooks with hats and a jacket on the hall face of the partition
+	for i, hx in ipairs({ 11.5, 13, 14.5 }) do
+		deco(box(L, Vector3.new(0.12, 0.5, 0.4), at(hx, 4.3, 13.62), C.metal, Enum.Material.Metal, "CoatHook"))
+		if i < 3 then
+			deco(cyl(L, 0.5, 0.75, at(hx, 3.85, 13.5), ({ Color3.fromRGB(70, 90, 60), Color3.fromRGB(120, 90, 55) })[i], Enum.Material.Fabric, "RangerHat"))
+		else
+			deco(box(L, Vector3.new(1.5, 2.2, 0.35), at(hx, 3.1, 13.5), Color3.fromRGB(60, 80, 60), Enum.Material.Fabric, "PatrolJacket"))
+		end
+	end
+	-- bench against the partition, umbrella stand in the east corner
+	box(L, Vector3.new(4.6, 0.28, 1.25), at(13, 1.86, 15.1), vestWood, Enum.Material.WoodPlanks, "VestBench")
+	for _, bx in ipairs({ 11.2, 14.8 }) do
+		box(L, Vector3.new(0.28, 0.72, 1.0), at(bx, 1.36, 15.1), vestWood, Enum.Material.Wood)
+	end
+	deco(box(L, Vector3.new(4.6, 1.1, 0.2), at(13, 2.55, 14.62), vestWood, Enum.Material.Wood))
+	deco(cyl(L, 1.3, 0.45, at(34.8, 1.65, 21.8), C.metal, Enum.Material.Metal, "UmbrellaStand"))
+	for k = 0, 2 do
+		deco(cyl(L, 2.6, 0.07, at(34.6 + k * 0.2, 2.6, 21.6 + k * 0.25), ({ Color3.fromRGB(40, 60, 90), Color3.fromRGB(90, 40, 40), Color3.fromRGB(40, 70, 50) })[k + 1], Enum.Material.Fabric, "Umbrella"))
+	end
+	-- station directory on a stand in the hall, facing visitors (custom SurfaceGui)
+	do
+		box(L, Vector3.new(0.3, 3.2, 0.3), at(12.8, 2.6, 12.6), vestWood, Enum.Material.Wood, "DirPost")
+		deco(box(L, Vector3.new(1.3, 0.2, 0.9), at(12.8, 1.1, 12.6), vestWood, Enum.Material.Wood, "DirFoot"))
+		local dirBoard = box(L, Vector3.new(4.6, 3.2, 0.18), at(12.8, 5.6, 12.6), Color3.fromRGB(46, 34, 26), Enum.Material.WoodPlanks, "Directory")
+		local sgDir = Instance.new("SurfaceGui")
+		sgDir.Face = Enum.NormalId.Back -- faces the hall (visitors walking in see it)
+		sgDir.CanvasSize = Vector2.new(340, 240)
+		sgDir.LightInfluence = 1
+		sgDir.Parent = dirBoard
+		local dTop = Instance.new("TextLabel")
+		dTop.Size = UDim2.new(1, -16, 0, 40)
+		dTop.Position = UDim2.new(0, 8, 0, 6)
+		dTop.BackgroundTransparency = 1
+		dTop.Font = Enum.Font.GrenzeGotisch
+		dTop.TextScaled = true
+		dTop.TextColor3 = Color3.fromRGB(236, 220, 178)
+		dTop.Text = "STATION DIRECTORY"
+		dTop.Parent = sgDir
+		local dBody = Instance.new("TextLabel")
+		dBody.Size = UDim2.new(1, -20, 1, -56)
+		dBody.Position = UDim2.new(0, 10, 0, 48)
+		dBody.BackgroundTransparency = 1
+		dBody.Font = Enum.Font.Merriweather
+		dBody.TextScaled = true
+		dBody.TextWrapped = true
+		dBody.TextYAlignment = Enum.TextYAlignment.Top
+		dBody.TextXAlignment = Enum.TextXAlignment.Left
+		dBody.TextColor3 = Color3.fromRGB(214, 200, 168)
+		dBody.Text = "Waiting hall — behind you\nSupplies & classes — east aisle\nRadio room — west corridor\nWatch loft — stairs by the door\nEntrance — this vestibule"
+		dBody.Parent = sgDir
+	end
+	-- potted plant and a wall lamp in the vestibule
+	deco(cyl(L, 1.5, 0.85, at(33.8, 1.75, 15.2), Color3.fromRGB(120, 70, 50), Enum.Material.Slate, "VestPot"))
+	deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.8, 2.8, 2.8), CFrame = at(33.8, 3.7, 15.2), Color = Color3.fromRGB(50, 90, 50), Material = Enum.Material.LeafyGrass }, L))
+	local vestLamp = deco(box(L, Vector3.new(1.1, 0.5, 0.35), at(30, 4.4, 13.55), Color3.fromRGB(255, 226, 170), Enum.Material.Neon, "VestLamp"))
+	light(vestLamp, 14, 1.0, Color3.fromRGB(255, 220, 160))
+	ceilingPanel(21, 18.5) -- vestibule + stair head
+	ceilingPanel(26, 21.6)
+
+	-- ===== watch loft above the vestibule, reached by a stair along the east wall =====
+	local loftWood = Color3.fromRGB(96, 70, 48)
+	box(L, Vector3.new(8.2, 1, 9), at(31.9, 9, 18.5), concrete, Enum.Material.Concrete, "LoftFloor")
+	for p = 0, 4 do
+		deco(box(L, Vector3.new(8.2, 0.12, 1.68), at(31.9, 9.56, 14.94 + p * 1.8), loftWood, Enum.Material.WoodPlanks, "LoftBoard"))
+	end
+	for _, lp in ipairs({ { 28.4, 14.9 }, { 28.4, 22.4 }, { 35.4, 14.9 }, { 35.4, 22.4 } }) do
+		box(L, Vector3.new(0.7, 7.5, 0.7), at(lp[1], 4.75, lp[2]), loftWood, Enum.Material.WoodPlanks, "LoftPost")
+		deco(box(L, Vector3.new(1.1, 0.5, 1.1), at(lp[1], 1.25, lp[2]), Color3.fromRGB(96, 96, 92), Enum.Material.Slate, "LoftFoot"))
+	end
+	-- stair: 14 floating treads climbing north, west handrail, short east rail below the loft edge
+	for k = 0, 13 do
+		box(L, Vector3.new(3.4, 0.3, 0.62), at(25.9, 1 + (k + 1) * 0.6 - 0.15, 22.2 - k * 0.58), loftWood, Enum.Material.WoodPlanks, "LoftStep")
+	end
+	limb(L, Vector3.new(24.15, 1.05, 22.5), Vector3.new(24.15, 9.15, 14.35), 0.14, Color3.fromRGB(70, 52, 38), Enum.Material.Wood)
+	limb(L, Vector3.new(27.65, 1.05, 22.5), Vector3.new(27.65, 6.6, 17.85), 0.14, Color3.fromRGB(70, 52, 38), Enum.Material.Wood)
+	limb(L, Vector3.new(24.05, 2.5, 22.3), Vector3.new(24.05, 10.7, 14.5), 0.09, loftWood, Enum.Material.Wood)
+	for _, k in ipairs({ 1, 4, 7, 10, 13 }) do
+		deco(box(L, Vector3.new(0.15, 0.9, 0.15), at(24.05, 1 + (k + 1) * 0.6 + 0.45, 22.2 - k * 0.58), loftWood, Enum.Material.Wood, "StairBaluster"))
+	end
+	for _, k in ipairs({ 2, 5, 8 }) do
+		deco(box(L, Vector3.new(0.15, 1.2, 0.15), at(27.7, 1 + (k + 1) * 0.6 + 0.6, 22.2 - k * 0.58), loftWood, Enum.Material.Wood, "StairBaluster"))
+	end
+	limb(L, Vector3.new(27.7, 2.5, 22.3), Vector3.new(27.7, 8.0, 17.9), 0.09, loftWood, Enum.Material.Wood)
+	-- loft railings; the north-west corner stays open where the stair arrives
+	for _, z in ipairs({ 16.2, 18, 19.8, 21.6 }) do
+		deco(box(L, Vector3.new(0.16, 1.3, 0.16), at(27.85, 10.15, z), loftWood, Enum.Material.Wood, "LoftBaluster"))
+	end
+	deco(box(L, Vector3.new(0.2, 0.16, 7), at(27.85, 10.85, 19.5), loftWood, Enum.Material.Wood, "LoftRail"))
+	for _, x in ipairs({ 28.6, 30.4, 32.2, 34, 35.6 }) do
+		deco(box(L, Vector3.new(0.16, 1.3, 0.16), at(x, 10.15, 14.05), loftWood, Enum.Material.Wood, "LoftBaluster"))
+	end
+	deco(box(L, Vector3.new(8.4, 0.16, 0.2), at(31.9, 10.85, 14.05), loftWood, Enum.Material.Wood, "LoftRail"))
+	-- lookout desk, stools, a telescope aimed at the entrance door, rug and plaque
+	box(L, Vector3.new(3.4, 0.25, 1.5), at(31.6, 10.35, 21.9), loftWood, Enum.Material.WoodPlanks, "LoftDesk")
+	for _, dlg in ipairs({ { 30.1, 21.3 }, { 33.1, 21.3 }, { 30.1, 22.5 }, { 33.1, 22.5 } }) do
+		deco(box(L, Vector3.new(0.22, 0.66, 0.22), at(dlg[1], 9.89, dlg[2]), loftWood, Enum.Material.Wood))
+	end
+	deco(part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 0.3, 0.3), CFrame = at(30.8, 10.62, 21.9) * CFrame.Angles(0, math.pi / 2, 0), Color = Color3.fromRGB(214, 200, 168), Material = mat("Paper", Enum.Material.SmoothPlastic) }, L))
+	deco(box(L, Vector3.new(1.2, 0.16, 0.9), at(32.3, 10.56, 21.7), Color3.fromRGB(110, 40, 35), Enum.Material.Fabric, "Logbook"))
+	local deskLamp = deco(box(L, Vector3.new(0.5, 0.5, 0.5), at(32.9, 10.85, 22.3), Color3.fromRGB(255, 214, 150), Enum.Material.Neon, "DeskLamp"))
+	light(deskLamp, 12, 0.9, Color3.fromRGB(255, 205, 140))
+	for _, sp in ipairs({ { 30.8, 20.7 }, { 32.4, 20.7 } }) do
+		deco(cyl(L, 1.1, 0.55, at(sp[1], 10.11, sp[2]), loftWood, Enum.Material.Wood, "Stool"))
+	end
+	deco(box(L, Vector3.new(4.5, 0.08, 3.2), at(31.5, 9.6, 19.5), Color3.fromRGB(96, 30, 26), Enum.Material.Fabric, "LoftRug"))
+	for _, foot in ipairs({ Vector3.new(34.6, 9.6, 14.95), Vector3.new(35.8, 9.6, 15.85), Vector3.new(35.0, 9.6, 16.1) }) do
+		limb(L, Vector3.new(35.2, 10.85, 15.4), foot, 0.07, Color3.fromRGB(38, 38, 40), Enum.Material.Metal)
+	end
+	deco(part({ Name = "Telescope", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.3, 0.42, 0.42), CFrame = CFrame.new(at(35.2, 10.95, 15.4).Position) * CFrame.Angles(0, -2.65, 0) * CFrame.Angles(0, 0, -0.1), Color = Color3.fromRGB(150, 122, 66), Material = Enum.Material.Metal }, L))
+	local loftSign = deco(box(L, Vector3.new(3.6, 0.9, 0.15), at(30, 11.4, 14.0), Color3.fromRGB(60, 40, 28), Enum.Material.Wood, "LoftSign"))
+	surfaceText(loftSign, Enum.NormalId.Back, "WATCH LOFT", Vector2.new(220, 55), Color3.fromRGB(214, 226, 190))
+	-- pendant over the loft (cord clears the x=30 ceiling beam)
+	deco(cyl(L, 8.5, 0.05, at(31.9, 18.25, 18.5), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+	deco(cyl(L, 1.2, 0.9, at(31.9, 13.6, 18.5), Color3.fromRGB(40, 60, 45), Enum.Material.Metal, "LoftShade"))
+	local loftBulb = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.8, 0.8, 0.8), CFrame = at(31.9, 12.75, 18.5), Color = C.warm, Material = Enum.Material.Neon }, L))
+	light(loftBulb, 26, 1.6, C.warm)
+
+	-- ===== briefing dais — the game-choice / assembly zone under the north windows =====
+	local daisWood = Color3.fromRGB(88, 62, 44)
+	box(L, Vector3.new(24, 1.2, 12), at(0, 1.6, -16), daisWood, Enum.Material.WoodPlanks, "DaisSlab")
+	deco(box(L, Vector3.new(24.4, 0.26, 0.5), at(0, 2.33, -9.95), Color3.fromRGB(58, 40, 30), Enum.Material.Wood, "DaisTrim"))
+	for _, sx in ipairs({ -12.05, 12.05 }) do
+		deco(box(L, Vector3.new(0.5, 0.26, 12.4), at(sx, 2.33, -16), Color3.fromRGB(58, 40, 30), Enum.Material.Wood, "DaisTrim"))
+	end
+	for k = 0, 2 do -- three broad steps up from the hall
+		box(L, Vector3.new(8, 0.4 * (k + 1), 0.9), at(0, 1.0 + 0.2 * (k + 1), -9.05 - k * 0.9), daisWood, Enum.Material.WoodPlanks, "DaisStep")
+	end
+	for _, sx in ipairs({ -12, 12 }) do -- side rails
+		for _, z in ipairs({ -21, -19, -17, -15, -13, -11 }) do
+			deco(box(L, Vector3.new(0.18, 1.25, 0.18), at(sx, 2.82, z), daisWood, Enum.Material.Wood, "DaisBaluster"))
+		end
+		deco(box(L, Vector3.new(0.22, 0.18, 11.4), at(sx, 3.52, -16), daisWood, Enum.Material.Wood, "DaisRail"))
+	end
+	for _, bx in ipairs({ -11.2, -5, 5, 11.2 }) do -- front balusters, opening aligned with the steps
+		deco(box(L, Vector3.new(0.18, 1.25, 0.18), at(bx, 2.82, -10), daisWood, Enum.Material.Wood, "DaisBaluster"))
+	end
+	for _, sx in ipairs({ -8.1, 8.1 }) do
+		deco(box(L, Vector3.new(7.6, 0.18, 0.22), at(sx, 3.52, -10), daisWood, Enum.Material.Wood, "DaisRail"))
+	end
+	-- lectern with the class board (mirrors the in-game class selection)
+	box(L, Vector3.new(2, 2.4, 1.5), at(0, 3.4, -18.5), Color3.fromRGB(70, 50, 36), Enum.Material.WoodPlanks, "Lectern")
+	local lecternBoard = box(L, Vector3.new(3.8, 3.4, 0.22), at(0, 6.3, -18.5), Color3.fromRGB(46, 34, 26), Enum.Material.WoodPlanks, "ClassBoard")
+	do
+		local sgCl = Instance.new("SurfaceGui")
+		sgCl.Face = Enum.NormalId.Front -- faces the hall / arriving players
+		sgCl.CanvasSize = Vector2.new(380, 340)
+		sgCl.LightInfluence = 1
+		sgCl.Parent = lecternBoard
+		local cTop = Instance.new("TextLabel")
+		cTop.Size = UDim2.new(1, -20, 0, 46)
+		cTop.Position = UDim2.new(0, 10, 0, 8)
+		cTop.BackgroundTransparency = 1
+		cTop.Font = Enum.Font.GrenzeGotisch
+		cTop.TextScaled = true
+		cTop.TextColor3 = Color3.fromRGB(240, 214, 160)
+		cTop.Text = "CHOOSE YOUR PATH"
+		cTop.Parent = sgCl
+		local lines = {}
+		for _, c in ipairs(Config.Classes) do
+			lines[#lines + 1] = (c.price > 0 and (c.name .. " — " .. c.price) or c.name)
+		end
+		local cBody = Instance.new("TextLabel")
+		cBody.Size = UDim2.new(1, -24, 1, -118)
+		cBody.Position = UDim2.new(0, 12, 0, 58)
+		cBody.BackgroundTransparency = 1
+		cBody.Font = Enum.Font.Merriweather
+		cBody.TextScaled = true
+		cBody.TextWrapped = true
+		cBody.TextYAlignment = Enum.TextYAlignment.Top
+		cBody.TextXAlignment = Enum.TextXAlignment.Left
+		cBody.TextColor3 = Color3.fromRGB(216, 202, 170)
+		cBody.Text = table.concat(lines, "\n")
+		cBody.Parent = sgCl
+		local cFoot = Instance.new("TextLabel")
+		cFoot.Size = UDim2.new(1, -20, 0, 34)
+		cFoot.Position = UDim2.new(0, 10, 1, -42)
+		cFoot.BackgroundTransparency = 1
+		cFoot.Font = Enum.Font.Merriweather
+		cFoot.TextScaled = true
+		cFoot.TextColor3 = Color3.fromRGB(178, 150, 110)
+		cFoot.Text = "sign up at the supplies counter →"
+		cFoot.Parent = sgCl
+	end
+	deco(cyl(L, 0.5, 0.35, at(0, 8.25, -18.5), Color3.fromRGB(40, 50, 44), Enum.Material.Metal, "LecternLampShade"))
+	local lecternLamp = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), CFrame = at(0, 8.0, -18.5), Color = C.warm, Material = Enum.Material.Neon }, L))
+	light(lecternLamp, 12, 0.9, C.warm)
+	-- pews facing the hall
+	for _, px in ipairs({ -6.5, 6.5 }) do
+		box(L, Vector3.new(5.5, 0.6, 1.4), at(px, 2.5, -13), Color3.fromRGB(70, 50, 36), Enum.Material.WoodPlanks, "PewBase")
+		deco(box(L, Vector3.new(5.5, 0.3, 1.5), at(px, 2.95, -13), daisWood, Enum.Material.WoodPlanks, "PewSeat"))
+		deco(box(L, Vector3.new(5.5, 1.3, 0.25), at(px, 3.55, -13.65), daisWood, Enum.Material.WoodPlanks, "PewBack"))
+	end
+	-- floor lamps at the dais corners
+	for _, lx in ipairs({ -10.3, 10.3 }) do
+		deco(cyl(L, 4.6, 0.12, at(lx, 4.5, -20.3), Color3.fromRGB(38, 38, 40), Enum.Material.Metal, "DaisLampPost"))
+		local dShade = deco(cyl(L, 1.3, 0.85, at(lx, 7.2, -20.3), Color3.fromRGB(230, 200, 150), Enum.Material.Fabric, "DaisLampShade"))
+		dShade.Transparency = 0.12
+		light(dShade, 24, 1.5, Color3.fromRGB(255, 214, 160))
+	end
+	-- hanging zone sign over the dais steps
+	for _, rx in ipairs({ -4.5, 4.5 }) do
+		deco(cyl(L, 6.2, 0.05, at(rx, 19.4, -10.6), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+	end
+	local daisSign = box(L, Vector3.new(11, 1.7, 0.22), at(0, 15.4, -10.6), Color3.fromRGB(58, 40, 28), Enum.Material.WoodPlanks, "DaisSign")
+	surfaceText(daisSign, Enum.NormalId.Front, "BRIEFING · CHOOSE YOUR PATH", Vector2.new(560, 90), Color3.fromRGB(232, 210, 160))
+	surfaceText(daisSign, Enum.NormalId.Back, "BRIEFING · CHOOSE YOUR PATH", Vector2.new(560, 90), Color3.fromRGB(232, 210, 160))
+
+	-- ===== west corridor: the radio room behind a partition with an arched opening =====
+	do
+		local corrWood = Color3.fromRGB(74, 54, 40)
+		box(L, Vector3.new(0.6, 3, 9), at(-22, 2.5, -18.5), panel, Enum.Material.Concrete, "CorrWallLow")
+		box(L, Vector3.new(0.6, 4, 9), at(-22, 6, -18.5), wallpaper, Enum.Material.Plaster, "CorrWallUp")
+		box(L, Vector3.new(0.6, 3, 6), at(-22, 2.5, -5), panel, Enum.Material.Concrete, "CorrWallLow")
+		box(L, Vector3.new(0.6, 4, 6), at(-22, 6, -5), wallpaper, Enum.Material.Plaster, "CorrWallUp")
+		box(L, Vector3.new(0.6, 2, 6.4), at(-22, 7, -11), wallpaper, Enum.Material.Plaster, "CorrHeader") -- over the opening z -14..-8
+		deco(box(L, Vector3.new(0.95, 0.3, 9.4), at(-22, 8.15, -18.5), corrWood, Enum.Material.WoodPlanks, "CorrCap"))
+		deco(box(L, Vector3.new(0.95, 0.3, 6.4), at(-22, 8.15, -5), corrWood, Enum.Material.WoodPlanks, "CorrCap"))
+		deco(box(L, Vector3.new(0.95, 0.3, 6.8), at(-22, 8.15, -11), corrWood, Enum.Material.WoodPlanks, "CorrCap"))
+		for _, jz in ipairs({ -14, -8 }) do -- arch jambs + lintel trim
+			deco(box(L, Vector3.new(0.78, 5, 0.4), at(-22, 3.5, jz), corrWood, Enum.Material.Wood, "ArchJamb"))
+		end
+		deco(box(L, Vector3.new(0.78, 0.4, 6.8), at(-22, 6.2, -11), corrWood, Enum.Material.Wood, "ArchLintel"))
+		deco(box(L, Vector3.new(0.7, 7, 0.7), at(-22, 4.5, -2), corrWood, Enum.Material.WoodPlanks, "CorrPost"))
+		-- corridor runner, pendant, wall lamps
+		deco(box(L, Vector3.new(4.5, 0.08, 16), at(-29, 1.04, -12.5), Color3.fromRGB(84, 26, 24), Enum.Material.Fabric, "CorrRunner"))
+		deco(cyl(L, 9, 0.05, at(-28.5, 18, -12.5), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+		deco(cyl(L, 1.4, 1.0, at(-28.5, 13, -12.5), Color3.fromRGB(40, 60, 45), Enum.Material.Metal, "CorrShade"))
+		local corrBulb = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.8, 0.8, 0.8), CFrame = at(-28.5, 12.5, -12.5), Color = C.warm, Material = Enum.Material.Neon }, L))
+		light(corrBulb, 30, 1.7, C.warm)
+		for _, lz in ipairs({ -17, -6 }) do
+			local wl = deco(box(L, Vector3.new(0.35, 0.5, 1.2), at(-22.45, 5.5, lz), Color3.fromRGB(255, 226, 170), Enum.Material.Neon, "CorrLamp"))
+			light(wl, 12, 0.9, Color3.fromRGB(255, 220, 160))
+		end
+		-- quartermaster's sideboard with maps and rations against the west wall
+		local sbCf = at(-34.75, 1, -3.5) * CFrame.Angles(0, -math.pi / 2, 0)
+		for li, top in ipairs(cabinet(L, sbCf, 3, 4.5, 1.4, 3, Color3.fromRGB(70, 52, 38))) do
+			if li == 1 then
+				deco(box(L, Vector3.new(2.2, 0.12, 1.0), top * CFrame.new(0, 0.08, 0), C.paper, Enum.Material.SmoothPlastic))
+			else
+				deco(box(L, Vector3.new(1.4, 0.9, 0.9), top * CFrame.new(0, 0.47, 0), Color3.fromRGB(120, 92, 60), Enum.Material.WoodPlanks))
+			end
+		end
+		-- hanging "RADIO ROOM" sign at the corridor mouth (rods clear the x=-30 beam)
+		for _, rx in ipairs({ -28.3, -23.7 }) do
+			deco(cyl(L, 5.5, 0.05, at(rx, 19.75, -2.2), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+		end
+		local corrSign = box(L, Vector3.new(5.6, 1.5, 0.2), at(-26, 16.2, -2.2), Color3.fromRGB(58, 40, 28), Enum.Material.WoodPlanks, "CorrSign")
+		surfaceText(corrSign, Enum.NormalId.Front, "RADIO ROOM", Vector2.new(300, 80), Color3.fromRGB(214, 226, 190))
+	end
+
+	-- ===== supplies aisle arch between the hall and the quartermaster's stall =====
+	do
+		local archWood = Color3.fromRGB(80, 58, 42)
+		for _, az in ipairs({ -19.6, -9.4 }) do
+			box(L, Vector3.new(0.55, 7, 0.55), at(18.5, 4.5, az), archWood, Enum.Material.WoodPlanks, "ArchPost")
+			deco(box(L, Vector3.new(0.9, 0.5, 0.9), at(18.5, 1.25, az), Color3.fromRGB(96, 96, 92), Enum.Material.Slate, "ArchFoot"))
+			deco(box(L, Vector3.new(0.9, 0.3, 0.9), at(18.5, 8.15, az), archWood, Enum.Material.Wood, "ArchCap"))
+			deco(box(L, Vector3.new(0.4, 0.55, 0.9), at(18.5, 7.75, az + (az < -14 and 0.7 or -0.7)), archWood, Enum.Material.Wood, "ArchCorbel"))
+		end
+		box(L, Vector3.new(0.5, 0.9, 11.2), at(18.5, 8.6, -14.5), archWood, Enum.Material.WoodPlanks, "ArchHeader")
+		deco(box(L, Vector3.new(2.6, 0.08, 10), at(22, 1.04, -14.5), Color3.fromRGB(38, 58, 44), Enum.Material.Fabric, "AisleRunner"))
+		for _, rz in ipairs({ -16.5, -12.5 }) do
+			deco(cyl(L, 0.8, 0.04, at(18.5, 7.85, rz), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+		end
+		local aisleSign = box(L, Vector3.new(0.18, 1.4, 5.4), at(18.5, 6.9, -14.5), Color3.fromRGB(60, 40, 28), Enum.Material.Wood, "AisleSign")
+		surfaceText(aisleSign, Enum.NormalId.Left, "SUPPLIES · CLASSES", Vector2.new(300, 76), Color3.fromRGB(236, 214, 160))
+		surfaceText(aisleSign, Enum.NormalId.Right, "SUPPLIES", Vector2.new(160, 76), Color3.fromRGB(236, 214, 160))
+	end
+
+	-- ===== entrance porch: steps, granite columns, canopy, lantern, flag, planters, bench =====
+	local porchStone = Color3.fromRGB(128, 126, 118)
+	box(L, Vector3.new(16, 0.5, 2.2), at(20, 0.25, 25.9), Color3.fromRGB(112, 110, 104), Enum.Material.Cobblestone, "PorchStep")
+	box(L, Vector3.new(16, 0.25, 2.2), at(20, 0.125, 28.1), Color3.fromRGB(112, 110, 104), Enum.Material.Cobblestone, "PorchStep")
+	for _, cx in ipairs({ 12.6, 27.4 }) do
+		deco(box(L, Vector3.new(1.9, 0.5, 1.9), at(cx, 0.25, 29.9), porchStone, Enum.Material.Granite, "PorchBase"))
+		box(L, Vector3.new(1.3, 9.4, 1.3), at(cx, 5.2, 29.9), porchStone, Enum.Material.Granite, "PorchColumn")
+		deco(box(L, Vector3.new(1.9, 0.5, 1.9), at(cx, 10.15, 29.9), porchStone, Enum.Material.Granite, "PorchCapital"))
+		limb(L, at(cx, 8.9, 24.9).Position, at(cx, 10.0, 29.4).Position, 0.11, C.metal, Enum.Material.Metal)
+	end
+	box(L, Vector3.new(17.5, 0.5, 5.3), at(20, 10.5, 27.55), Color3.fromRGB(52, 58, 52), Enum.Material.Metal, "PorchCanopy")
+	deco(box(L, Vector3.new(17.9, 1.0, 0.28), at(20, 10.35, 30.3), Color3.fromRGB(46, 38, 30), Enum.Material.Wood, "PorchFascia"))
+	for _, bx in ipairs({ 14, 20, 26 }) do
+		deco(box(L, Vector3.new(0.32, 0.4, 5.3), at(bx, 10.05, 27.55), Color3.fromRGB(74, 54, 40), Enum.Material.WoodPlanks, "PorchBeam"))
+	end
+	local porchSign = deco(box(L, Vector3.new(14, 1.5, 0.22), at(20, 10.35, 30.6), Color3.fromRGB(46, 34, 26), Enum.Material.WoodPlanks, "PorchSign"))
+	surfaceText(porchSign, Enum.NormalId.Front, "BLACK PINE RANGER STATION · No. 7", Vector2.new(760, 84), Color3.fromRGB(238, 216, 166))
+	-- hanging lantern under the canopy
+	deco(cyl(L, 0.8, 0.05, at(20, 9.45, 27.5), Color3.fromRGB(30, 30, 30), Enum.Material.Metal))
+	local porchLantern = deco(box(L, Vector3.new(0.85, 1.0, 0.85), at(20, 8.5, 27.5), Color3.fromRGB(255, 224, 168), Enum.Material.Neon, "PorchLantern"))
+	light(porchLantern, 28, 1.8, Color3.fromRGB(255, 216, 158))
+	deco(box(L, Vector3.new(1.1, 0.15, 1.1), at(20, 9.05, 27.5), Color3.fromRGB(38, 38, 40), Enum.Material.Metal, "LanternCap"))
+	-- station number plaque beside the door
+	local numPlaque = deco(box(L, Vector3.new(1.2, 1.6, 0.15), at(15.6, 7.5, 24.62), Color3.fromRGB(40, 52, 44), Enum.Material.Metal, "StationNumber"))
+	surfaceText(numPlaque, Enum.NormalId.Front, "7", Vector2.new(70, 90), Color3.fromRGB(226, 232, 210))
+	-- flag pole with a three-segment flag (waves in the animation pass below)
+	deco(box(L, Vector3.new(1.6, 0.5, 1.6), at(31, 0.25, 29.4), porchStone, Enum.Material.Concrete, "FlagBase"))
+	deco(cyl(L, 15, 0.16, at(31, 7.5, 29.4), C.metal, Enum.Material.Metal, "FlagPole"))
+	deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = at(31, 15.25, 29.4), Color = Color3.fromRGB(190, 160, 80), Material = Enum.Material.Metal }, L))
+	local flagSegs = {}
+	for k = 0, 2 do
+		flagSegs[k + 1] = deco(box(L, Vector3.new(2.3, 1.05, 0.06), at(32.2 + k * 2.3, 13.9, 29.4),
+			({ Color3.fromRGB(38, 62, 46), Color3.fromRGB(58, 84, 60), Color3.fromRGB(38, 62, 46) })[k + 1], Enum.Material.Fabric, "FlagSegment"))
+	end
+	local flagEmblem = deco(box(L, Vector3.new(0.9, 0.9, 0.08), at(34.5, 13.9, 29.36), Color3.fromRGB(196, 208, 186), Enum.Material.Fabric, "FlagEmblem"))
+	-- planters with fireflies flanking the porch, and a bench facing the plaza
+	for _, px in ipairs({ 4, 32 }) do
+		box(L, Vector3.new(3.2, 1.3, 3.2), at(px, 0.65, 26.8), Color3.fromRGB(80, 58, 42), Enum.Material.WoodPlanks, "PorchPlanter")
+		deco(box(L, Vector3.new(3.6, 0.25, 3.6), at(px, 1.35, 26.8), Color3.fromRGB(64, 46, 34), Enum.Material.Wood, "PlanterRim"))
+		deco(box(L, Vector3.new(2.8, 0.15, 2.8), at(px, 1.32, 26.8), Color3.fromRGB(48, 38, 28), Enum.Material.Ground, "PlanterSoil"))
+		deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.4, 2.4, 2.4), CFrame = at(px, 2.5, 26.8), Color = Color3.fromRGB(46, 70, 42), Material = Enum.Material.LeafyGrass }, L))
+		deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.5, 1.5, 1.5), CFrame = at(px + 0.9, 2.0, 26.2), Color = Color3.fromRGB(56, 80, 46), Material = Enum.Material.LeafyGrass }, L))
+		local planterFlyHost = deco(box(L, Vector3.new(6, 4, 6), at(px, 2.8, 26.8), Color3.new(), nil, "PlanterFireflies"))
+		planterFlyHost.Transparency = 1
+		local pf = Instance.new("ParticleEmitter")
+		pf.Rate = 2.5
+		pf.Lifetime = NumberRange.new(4, 7)
+		pf.Speed = NumberRange.new(0.3, 0.8)
+		pf.SpreadAngle = Vector2.new(180, 180)
+		pf.Size = NumberSequence.new(0.15)
+		pf.LightEmission = 0.8
+		pf.Color = ColorSequence.new(Color3.fromRGB(210, 250, 140))
+		pf.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.2), NumberSequenceKeypoint.new(0.8, 0.3), NumberSequenceKeypoint.new(1, 1) })
+		pf.Parent = planterFlyHost
+	end
+	box(L, Vector3.new(4.4, 0.3, 1.4), at(8.5, 1.55, 26.5), Color3.fromRGB(96, 70, 48), Enum.Material.WoodPlanks, "PorchBench")
+	for _, bl in ipairs({ 6.7, 10.3 }) do
+		box(L, Vector3.new(0.3, 1.4, 1.2), at(bl, 0.7, 26.5), Color3.fromRGB(70, 52, 38), Enum.Material.Wood)
+	end
+	deco(box(L, Vector3.new(4.4, 1.2, 0.24), at(8.5, 2.3, 25.9), Color3.fromRGB(96, 70, 48), Enum.Material.WoodPlanks, "PorchBenchBack"))
+
+	-- ===== the living lobby: embers, dust, fan, pendulum, radio, flag, beacon, keeper =====
+	-- stove embers + breathing firelight
+	do
+		local ember = Instance.new("ParticleEmitter")
+		ember.Rate = 5
+		ember.Lifetime = NumberRange.new(0.6, 1.4)
+		ember.Speed = NumberRange.new(0.3, 1.0)
+		ember.SpreadAngle = Vector2.new(180, 180)
+		ember.Size = NumberSequence.new(0.16)
+		ember.LightEmission = 0.6
+		ember.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 170, 60)), ColorSequenceKeypoint.new(1, Color3.fromRGB(160, 40, 20)) })
+		ember.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		ember.Parent = glow
+		task.spawn(function()
+			local t0 = os.clock()
+			while glow.Parent do
+				local t = os.clock() - t0
+				stoveLight.Brightness = 1.15 + 0.3 * math.sin(t * 7.3) + 0.18 * math.sin(t * 13.7)
+				task.wait(0.1)
+			end
+		end)
+	end
+	-- dust motes drifting in the lamplight (subtle, no light shafts, no masks)
+	for _, dh in ipairs({
+		{ Vector3.new(0, 7.5, -21), Vector3.new(56, 10, 2.6), 4 }, -- north window strip
+		{ Vector3.new(-14, 7, 12), Vector3.new(14, 7, 8), 3 },     -- lounge
+		{ Vector3.new(-29, 6, -12), Vector3.new(6, 9, 16), 3 },    -- radio corridor
+	}) do
+		local host = deco(box(L, dh[2], CFrame.new(dh[1]), Color3.new(), nil, "DustMotes"))
+		host.Transparency = 1
+		local pe = Instance.new("ParticleEmitter")
+		pe.Rate = dh[3]
+		pe.Lifetime = NumberRange.new(6, 10)
+		pe.Speed = NumberRange.new(0.12, 0.35)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Size = NumberSequence.new(0.09)
+		pe.LightEmission = 0.25
+		pe.Color = ColorSequence.new(Color3.fromRGB(255, 244, 220))
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.72), NumberSequenceKeypoint.new(0.8, 0.8), NumberSequenceKeypoint.new(1, 1) })
+		pe.Parent = host
+	end
+	-- ceiling fan over the lounge (offset to x=-13 so the blade sweep clears the x=-18 beam)
+	do
+		local fanHub = CFrame.new(at(-13, 20.35, 14).Position)
+		deco(cyl(L, 1.9, 0.09, at(-13, 21.55, 14), Color3.fromRGB(38, 38, 40), Enum.Material.Metal, "FanRod"))
+		local fanHubPart = deco(cyl(L, 0.5, 0.45, at(-13, 20.45, 14), Color3.fromRGB(52, 44, 38), Enum.Material.Metal, "FanHub"))
+		local fanLight = Instance.new("PointLight")
+		fanLight.Range = 16
+		fanLight.Brightness = 0.9
+		fanLight.Color = Color3.fromRGB(255, 236, 200)
+		fanLight.Shadows = false
+		fanLight.Parent = fanHubPart
+		local blades = {}
+		for k = 0, 3 do
+			blades[k + 1] = deco(box(L, Vector3.new(3.1, 0.09, 0.75), fanHub, Color3.fromRGB(84, 62, 44), Enum.Material.WoodPlanks, "FanBlade"))
+		end
+		task.spawn(function()
+			local ang = 0
+			while blades[1].Parent do
+				ang += 0.12
+				for k = 0, 3 do
+					blades[k + 1].CFrame = fanHub * CFrame.Angles(0, ang + k * math.pi / 2, 0) * CFrame.new(1.85, 0, 0) * CFrame.Angles(0.14, 0, 0)
+				end
+				task.wait(0.05)
+			end
+		end)
+	end
+	-- wall clock pendulum (clock face stays; the bob swings under it)
+	do
+		local pivot = CFrame.new(at(-2, 11.5, 22.12).Position)
+		local rod = deco(box(L, Vector3.new(0.09, 2.3, 0.05), pivot, Color3.fromRGB(60, 44, 30), Enum.Material.Wood, "PendulumRod"))
+		local bob = deco(part({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 0.7, 0.7), CFrame = pivot, Color = Color3.fromRGB(178, 142, 66), Material = Enum.Material.Metal, Name = "PendulumBob" }, L))
+		task.spawn(function()
+			local t0 = os.clock()
+			while rod.Parent do
+				local th = 0.2 * math.sin((os.clock() - t0) * 2.4)
+				rod.CFrame = pivot * CFrame.Angles(0, 0, th) * CFrame.new(0, -1.15, 0)
+				bob.CFrame = pivot * CFrame.Angles(0, 0, th) * CFrame.new(0, -2.45, 0)
+				task.wait(0.04)
+			end
+		end)
+	end
+	-- radio desk: dial glow breathes, status LEDs chase
+	do
+		local leds = {}
+		for i = 0, 2 do
+			leds[i + 1] = deco(part({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.16, 0.16, 0.16), CFrame = at(-30 + i * 0.6, 4.95, -19.44), Color = ({ Color3.fromRGB(90, 250, 120), Color3.fromRGB(250, 200, 80), Color3.fromRGB(250, 90, 70) })[i + 1], Material = Enum.Material.Neon, Transparency = 0.7 }, L))
+		end
+		task.spawn(function()
+			local t0 = os.clock()
+			local idx = 0
+			while dial.Parent do
+				local t = os.clock() - t0
+				dial.Transparency = 0.24 + 0.14 * math.sin(t * 5.1)
+				idx = (idx + 1) % 3
+				for i = 0, 2 do
+					leds[i + 1].Transparency = i == idx and 0 or 0.75
+				end
+				task.wait(0.4)
+			end
+		end)
+	end
+	-- flag waves in the night wind (emblem rides the middle segment)
+	task.spawn(function()
+		local anchor = CFrame.new(at(31, 14.15, 29.4).Position)
+		local t0 = os.clock()
+		while flagSegs[1].Parent do
+			local t = os.clock() - t0
+			for k = 0, 2 do
+				local wave = math.sin(t * 1.7 + k * 0.9) * 0.16
+				flagSegs[k + 1].CFrame = anchor * CFrame.Angles(0, wave, 0) * CFrame.new(1.2 + k * 2.3 + math.sin(t * 2.3 + k) * 0.12, -0.25, 0)
+			end
+			local wave1 = math.sin(t * 1.7 + 0.9) * 0.16
+			flagEmblem.CFrame = anchor * CFrame.Angles(0, wave1, 0) * CFrame.new(1.2 + 2.3 + math.sin(t * 2.3 + 1) * 0.12, -0.25, -0.06)
+			task.wait(0.06)
+		end
+	end)
+	-- mast beacon: slow red double-blink
+	task.spawn(function()
+		while mastBeacon.Parent do
+			mastBeacon.Transparency = 0
+			task.wait(0.16)
+			mastBeacon.Transparency = 0.88
+			task.wait(1.5)
+			mastBeacon.Transparency = 0
+			task.wait(0.16)
+			mastBeacon.Transparency = 0.9
+			task.wait(1.6)
+		end
+	end)
+	-- the quartermaster is alive: head breathes and turns slowly
+	do
+		local headPart = keeper:FindFirstChild("Head")
+		if headPart then
+			local hb = headPart.Position
+			task.spawn(function()
+				local t0 = os.clock()
+				while headPart.Parent do
+					local t = os.clock() - t0
+					headPart.CFrame = CFrame.new(hb + Vector3.new(0.03 * math.sin(t * 0.8), 0.05 * math.sin(t * 1.7), 0)) * CFrame.Angles(0, 0.14 * math.sin(t * 0.5), 0)
+					task.wait(0.08)
+				end
+			end)
+		end
 	end
 
 	return {
@@ -1967,6 +2531,14 @@ end
 
 function MapBuilder.build()
 	setupLighting()
+	-- v0.9.6: client-side streaming trims the rendered part count on mobile. The lobby and
+	-- the five district models are marked Persistent in reset(), so gameplay never streams
+	-- out; kill the switch with Config.StreamingEnabled = false if anything pops in badly.
+	if Config.StreamingEnabled then
+		workspace.StreamingEnabled = true
+		workspace.StreamingTargetRadius = 700
+		workspace.StreamingMinimumRadius = 120
+	end
 	local root = folder("Map", workspace)
 	local map = { root = root, spots = {}, containers = {}, zones = {}, prompts = {} }
 

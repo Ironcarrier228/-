@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.9.5"
+Config.Version = "0.9.6"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 
@@ -267,6 +267,8 @@ Config.SoundVolume = {
 	BB_CarEngine = 0.7, BB_GateMotor = 0.8, BB_Signal = 0.6, BB_UIClick = 0.4, BB_UIConfirm = 0.5,
 	-- v0.9.5: intro cutscene car FX (silent until the .ogg imports exist)
 	BB_CarSkid = 0.8, BB_ForestRustle = 0.5,
+	-- v0.9.6: lobby music — медленный эмбиент-луп в лобби (тихо, пока .ogg не импортирован)
+	BB_LobbyMusic = 0.45,
 	BB_UIError = 0.5, BB_EndGood = 0.7, BB_EndBad = 0.7, BB_EndMystery = 0.7,
 	-- v0.9: physics / weather / injury sounds (add the BB_*.ogg imports to AudioLibrary; until then they stay silent)
 	BB_DoorCreak = 0.55, BB_DoorSlam = 0.7, BB_DoorBreak = 0.8, BB_WoodHit = 0.6,
@@ -317,7 +319,20 @@ Config.MapSwamp = { center = Vector3.new(-185, 0, -120), size = Vector2.new(168,
 -- 	WoodPlanks = { Color = "rbxassetid://0000000000", Normal = "rbxassetid://0000000000", Roughness = "rbxassetid://0000000000" },
 -- 	Concrete = { Color = "rbxassetid://0000000000", Normal = "rbxassetid://0000000000" },
 -- }
-Config.Textures = {}
+-- v0.9.6: заполнено ID текстур из ОФИЦИАЛЬНОЙ документации Roblox
+-- (create.roblox.com/docs/parts/materials). Проход текстур в MapBuilder.reset() навешивает
+-- SurfaceAppearance на все детали Wood/WoodPlanks/Concrete. Если какая-то карта не загрузится
+-- в вашей игре или вид не устроит — верните Config.Textures = {} и карта откатится к чистым
+-- материалам. Свои загруженные ассеты можно добавить сюда же (см. LOBBY_ASSETS.md).
+Config.Textures = {
+	Wood = { Color = "rbxassetid://9920625290", Normal = "rbxassetid://9439641376", Roughness = "rbxassetid://9439648605" },
+	WoodPlanks = { Color = "rbxassetid://9920626778", Normal = "rbxassetid://9439650689", Roughness = "rbxassetid://9439658127" },
+	Concrete = { Color = "rbxassetid://9920484153", Normal = "rbxassetid://9466554006", Roughness = "rbxassetid://9466554186" },
+}
+
+-- v0.9.6: клиентский стриминг (оптимизация мобильных). Лобби и все районы Persistent —
+-- игровые объекты не выгружаются. Если что-то начинает "появляться на глазах" — поставьте false.
+Config.StreamingEnabled = true
 
 -- ============ v0.9: анимации (несколько вариантов на действие) ============
 -- Пустые списки = система молчалива, работают запасные эффекты (камера, PlatformStand).

@@ -86,6 +86,7 @@ local birds = sound2D("BB_Birds", true)
 local heartbeat = sound2D("BB_Heartbeat", true)
 local breath = sound2D("BB_Breath", true)
 local staticLoop = sound2D("BB_RadioStatic", true)
+local lobbyMusic = sound2D("BB_LobbyMusic", true, groups.Music) -- v0.9.6: loops while in the lobby
 local endingMusic = nil
 
 local function applyAudioSettings()
@@ -2072,6 +2073,9 @@ RunService.RenderStepped:Connect(function(dt)
 			birds:Play()
 			ambLobby:Stop()
 		end
+		if lobbyMusic.IsPlaying then -- v0.9.6: lobby music only while no match is running
+			lobbyMusic:Stop()
+		end
 	else
 		if not ambLobby.IsPlaying then
 			ambLobby:Play()
@@ -2080,6 +2084,9 @@ RunService.RenderStepped:Connect(function(dt)
 			staticLoop:Stop()
 			heartbeat:Stop()
 			breath:Stop()
+		end
+		if not lobbyMusic.IsPlaying then
+			lobbyMusic:Play()
 		end
 	end
 
