@@ -2685,7 +2685,10 @@ function MapBuilder.build()
 	car:PivotTo(car:GetPivot() + Vector3.new(0, LIFT, 0))
 	map.car = car
 	map.carStartCF = carBody.CFrame
-	map.carSeats = { Vector3.new(-1.6, 4.2 + LIFT, 329), Vector3.new(1.6, 4.2 + LIFT, 329), Vector3.new(-1.6, 4.2 + LIFT, 333), Vector3.new(1.6, 4.2 + LIFT, 333), Vector3.new(-1.6, 4.2 + LIFT, 326), Vector3.new(1.6, 4.2 + LIFT, 326) }
+	-- v0.9.8: seats sit 0.4 studs lower so a rider's whole body stays INSIDE the
+	-- glass cabin (feet within the body volume, head under the roof line) — no
+	-- head poking through the glass, no legs dangling under the car
+	map.carSeats = { Vector3.new(-1.6, 3.8 + LIFT, 329), Vector3.new(1.6, 3.8 + LIFT, 329), Vector3.new(-1.6, 3.8 + LIFT, 333), Vector3.new(1.6, 3.8 + LIFT, 333), Vector3.new(-1.6, 3.8 + LIFT, 326), Vector3.new(1.6, 3.8 + LIFT, 326) }
 	-- v0.9.7.3: the prompt is visible from match start. Before the tower signal the
 	-- car is cold: pressing it explains how to call the car instead of showing
 	-- nothing at all. towerSignal flips HoldKey/ActionText to the 1.5 s "Get in".
@@ -3251,6 +3254,25 @@ function MapBuilder.build()
 			end
 		end
 	end
+	-- v0.9.8: the evac car no longer waits at the gate from spawn. It stages on
+	-- the forest road ~70 studs behind the gate, dark among the trees, and drives
+	-- in when the tower signal goes out (init.server: carArriveDrive). The halt at
+	-- the gate is remembered as carGateCF; carStartCF — where reset() puts the car
+	-- back between matches — is now the staging spot, turned to face the gate.
+	do
+		local carModel = map.car
+		if carModel and carModel.PrimaryPart then
+			map.carGateCF = carModel.PrimaryPart.CFrame
+			-- The staging spot sits on the same road axis (x = 0) as the gate, so
+			-- the car keeps its original orientation: carSeats stay absolute world
+			-- positions relative to the road, and the arrival drive only has to
+			-- walk them forward. (Rotating the car here would desync every seat —
+			-- the ride code consumes carSeats as raw Vector3s, never car-local.)
+			local stageY = carModel:GetPivot().Y + (groundY(0, 400) - groundY(0, 330))
+			carModel:PivotTo(CFrame.new(0, stageY, 400))
+			map.carStartCF = carModel.PrimaryPart.CFrame
+		end
+	end
 	-- 3) густые лесополосы на холмах (заодно физическая преграда)
 	local function beltTree(x, z, s)
 		local y = groundY(x, z)
@@ -3537,12 +3559,10 @@ function MapBuilder.reset(map)
 			d.Enabled = false
 		end
 	end
-	-- v0.9.7.5: the car prompt stays visible across matches (v0.9.7.3) — instead
-	-- of hiding it here, reset it to the cold state for the new match
-	map.prompts.car.Enabled = true
-	map.prompts.car.ActionText = "The car is cold"
-	map.prompts.car:SetAttribute("HoldKey", "")
-	map.prompts.car.HoldDuration = 0
+	-- v0.9.8: the car stages on the forest road until the tower signal — its
+	-- prompt goes live only when the car halts at the gate (init.server:
+	-- finishArrival), so a cold prompt at the (now empty) gate would be a lie
+	map.prompts.car.Enabled = false
 	map.prompts.console.Enabled = false
 	map.prompts.hiddenExit.Enabled = false
 	for _, mk in ipairs(map.mapMarkers) do

@@ -7,11 +7,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService") -- v0.9.8: wheel spin during the arrival drive
 local HttpService = game:GetService("HttpService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local _Audio = require(Shared:WaitForChild("Audio"))
+local Locales = require(Shared:WaitForChild("Locales")) -- v0.9.8: RU/EN player-facing text
 -- диагностика рассинхрона: если Rojo/git отдали старый Config без v0.9-блока,
 -- MapBuilder упадёт с непонятной ошибкой — говорим об этом прямо
 if Config.Doors == nil or Config.Slip == nil or Config.Textures == nil then
@@ -133,6 +135,12 @@ local function notify(player, text, tone)
 	R.Notify:FireClient(player, text, tone or "info")
 end
 
+-- v0.9.8: localized notifications — the text is resolved per player's language
+-- (Locales.forPlayer reads the "Lang" attribute the server keeps in sync)
+local function notifyKey(player, key, tone, ...)
+	notify(player, Locales.forPlayer(player, key, ...), tone or "info")
+end
+
 local function _notifyAll(text, tone)
 	R.Notify:FireAllClients(text, tone or "info")
 end
@@ -152,6 +160,13 @@ end
 local function notifyTeam(text, tone)
 	for _, p in ipairs(matchPlayers()) do
 		notify(p, text, tone)
+	end
+end
+
+-- v0.9.8: team-wide localized notification
+local function notifyTeamKey(key, tone, ...)
+	for _, p in ipairs(matchPlayers()) do
+		notifyKey(p, key, tone, ...)
 	end
 end
 
@@ -177,6 +192,7 @@ local function sendProfile(player)
 		secondLife = d.secondLife, settings = d.settings, stats = d.stats, canSave = prof.canSave,
 	})
 	player:SetAttribute("Coins", d.coins)
+	player:SetAttribute("Lang", (d.settings and d.settings.lang) or Locales.Default) -- v0.9.8
 end
 
 local function saveProfile(player, release)
@@ -366,6 +382,7 @@ local function newPS(player, class)
 	local cls = Config.class(class)
 	return {
 		class = cls.key, status = "active", health = Config.MaxHealth,
+		lang = (profiles[player] and profiles[player].data.settings.lang) or Locales.Default, -- v0.9.8
 		stamina = Config.StaminaMax * (cls.staminaMult or 1), exhausted = false, lastSprint = 0,
 		sprintReq = false, crouchReq = false, flash = false, hasFlash = false,
 		charge = Config.BatterySeconds, spares = Config.StartSpareBatteries, medkits = 0, tokens = 0,
@@ -619,6 +636,25 @@ local function radioAll(text, kind)
 	match.lastCall = { text = text, fake = kind == "fake" }
 	for _, p in ipairs(matchPlayers()) do
 		R.Radio:FireClient(p, text, kind)
+	end
+end
+
+-- v0.9.8: per-player localized radio line (the log keeps the English text as a
+-- stable fallback for late-join sync; each client receives its own language)
+local function radioKeyAll(key, kind)
+	if not match then
+		return
+	end
+	local m = match
+	local enText = Locales.get("en", key)
+	table.insert(m.radioLog, { text = enText, kind = kind })
+	if #m.radioLog > 12 then
+		table.remove(m.radioLog, 1)
+	end
+	m.lastCall = { text = enText, fake = kind == "fake" }
+	for _, p in ipairs(matchPlayers()) do
+		local ps = m.players[p]
+		R.Radio:FireClient(p, Locales.get(ps and ps.lang or Locales.Default, key), kind)
 	end
 end
 
@@ -891,8 +927,9 @@ local function resetPrompts()
 	for key, pp in pairs(P) do
 		pp.Enabled = true
 	end
-	-- v0.9.7.3: the car prompt stays on — before the tower signal it reads
-	-- "The car is cold" and explains how to call the car (see handlers.car)
+	-- v0.9.8: the car prompt belongs to the arrival scene — it goes live when the
+	-- car halts at the gate (init.server: finishArrival), not at match start
+	P.car.Enabled = false
 	P.console.Enabled = false
 	P.hiddenExit.Enabled = false
 	setPrompt(P.generator, "Refuel the generator", "Needs a fuel can", "refuel")
@@ -1272,6 +1309,7 @@ endMatch = function(key, extra)
 			sendProfile(p)
 			R.Ending:FireClient(p, {
 				key = key, title = def.title, tone = def.tone, text = text, evidence = evNames,
+				holderName = extra and extra.holderName, -- v0.9.8: client localizes the "onestays" %s
 				fates = fates, coins = coins, revives = ps.revives, found = ps.found, sideDone = sideDone,
 				threatLog = { noise = math.floor(m.threat.log.noise), light = math.floor(m.threat.log.light), paths = math.floor(m.threat.log.paths), split = math.floor(m.threat.log.split) },
 			})
@@ -1353,7 +1391,7 @@ local function exitAllRiders(m)
 				hum.JumpPower = 50
 			end
 			syncPS(p, ps)
-			notifyTeam(p.DisplayName .. " is out.", "good")
+			notifyTeamKey("car.out", "good", p.DisplayName)
 			task.wait(0.22)
 		end
 	end
@@ -1396,7 +1434,7 @@ local function departCar()
 	m.carState = "driving"
 	carLog("Driving started", "leaving the gate")
 	map.prompts.car.Enabled = false
-	notifyTeam("The car is moving! Hold on!", "good")
+	notifyTeamKey("car.moving", "good")
 	local body = map.car.PrimaryPart
 	if not (body and body.Parent) then
 		-- v0.9.7.6: no car to drive — never strand the match in "departing"
@@ -1490,7 +1528,7 @@ local function departCar()
 		if not m.ended and body.Parent then
 			m.carState = "arrived"
 			carLog("Destination reached", ("~160 studs in %.1fs"):format(now() - driveT0))
-			notifyTeam("We made it. Everyone out — quickly.", "good")
+			notifyTeamKey("car.madeIt", "good")
 			task.wait(0.4)
 			local riders = 0
 			for _ in pairs(m.boarded) do
@@ -1513,6 +1551,140 @@ local function departCar()
 		end
 		evacEnding(m)
 	end)
+end
+
+-- ===================== v0.9.8: the arrival scene =====================
+-- The prompt goes live only here — the moment the car halts at the gate.
+
+local function finishArrival()
+	local m = match
+	if not m or m.carArrived or m.ended then
+		return
+	end
+	m.carArrived = true
+	m.carState = "stopped"
+	-- headlights on only now — the car has halted at the gate
+	for _, d in ipairs(map.car:GetDescendants()) do
+		if d:IsA("SpotLight") then
+			d.Enabled = true
+		end
+	end
+	map.prompts.car.Enabled = true
+	map.prompts.car.ActionText = "Get in the car"
+	map.prompts.car:SetAttribute("HoldKey", "car")
+	map.prompts.car.HoldDuration = Config.BaseHold.car
+	carLog("Arrival completed", "car halted at the gate — prompt live, hold E 1.5 s")
+	notifyTeamKey("car.here", "good")
+	if not m.gateOpen then
+		notifyTeamKey("car.gateHint", "warn")
+	end
+	markDirty()
+end
+
+-- The car drives in from the forest staging spot to the halt at the gate:
+-- forward along the road (it stages facing the gate), a swing of the body to
+-- face the forest, then a short creep onto the stopping point. Same proven
+-- ground-sampled tween approach as departCar; bounded (~6.5 s) and pcall'd —
+-- any failure snaps the car to the halt and still runs finishArrival, so the
+-- scenario can never stall in the middle of the approach.
+local function carArriveDrive()
+	local m = match
+	if not m or m.carArrived or m.departing or m.carState ~= "arriving" then
+		return
+	end
+	local body = map.car and map.car.PrimaryPart
+	local target = map.carGateCF or map.carStartCF
+	if not (body and body.Parent) then
+		warn("[CAR] arrival failed: no car body — snapping to the gate halt")
+		if map.car and target then
+			map.car:PivotTo(target)
+		end
+		finishArrival()
+		return
+	end
+	carLog("Arrival drive started", "forest road -> gate halt")
+	-- v0.9.8: headlights stay OFF during the drive-in — the car arrives as a
+	-- sound in the dark, not a light show; they come on with finishArrival
+	map.carEngine:Play()
+	local wheels = {}
+	for _, d in ipairs(map.car:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name == "Wheel" then
+			local weld = nil
+			for _, w in ipairs(d:GetChildren()) do
+				if w:IsA("WeldConstraint") and w.Part1 == d then
+					weld = w
+				end
+			end
+			wheels[#wheels + 1] = { part = d, rel = body.CFrame:Inverse() * d.CFrame, weld = weld }
+			d.Anchored = true
+		end
+	end
+	local spinning = true
+	local spin = 0
+	local spinConn = nil
+	task.spawn(function()
+		spinConn = RunService.Heartbeat:Connect(function(dt)
+			if not (body.Parent and not m.ended and m.carState == "arriving") then
+				return
+			end
+			if spinning then
+				spin += 42 * dt
+				for _, w in ipairs(wheels) do
+					if w.part.Parent then
+						w.part.CFrame = body.CFrame * w.rel * CFrame.Angles(spin, 0, 0)
+					end
+				end
+			end
+		end)
+	end)
+	local ok, err = pcall(function()
+		local gy = MapBuilder.groundY
+		-- phase A: forward along the road, still facing the gate (-Z)
+		local back = CFrame.Angles(0, math.pi, 0)
+		for z = 387, 348, -13 do
+			if m.ended then
+				return
+			end
+			TweenService:Create(body, TweenInfo.new(1.05, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { CFrame = CFrame.new(0, gy(0, z) + 2.3, z) * back }):Play()
+			task.wait(1.05)
+		end
+		-- phase B: swing in place to face the forest (+Z)
+		spinning = false
+		TweenService:Create(body, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = CFrame.new(0, gy(0, 348) + 2.3, 348) }):Play()
+		task.wait(0.7)
+		spinning = true
+		-- phase C: creep onto the halt at the gate
+		TweenService:Create(body, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = target }):Play()
+		task.wait(1.3)
+		-- settle: fresh wheel welds at the final pose, physics takes over
+		for _, w in ipairs(wheels) do
+			if w.weld and w.weld.Parent then
+				w.weld:Destroy()
+			end
+			if w.part.Parent and body.Parent then
+				local nw = Instance.new("WeldConstraint")
+				nw.Part0 = body
+				nw.Part1 = w.part
+				nw.Parent = w.part
+			end
+			w.part.Anchored = false
+		end
+	end)
+	if spinConn then
+		spinConn:Disconnect()
+	end
+	if not ok then
+		warn("[CAR] arrival drive failed: " .. tostring(err) .. " — snapping to the gate halt")
+		if body.Parent and target and not m.ended then
+			body.CFrame = target
+		end
+		for _, w in ipairs(wheels) do
+			if w.part.Parent then
+				w.part.Anchored = false
+			end
+		end
+	end
+	finishArrival()
 end
 
 -- ===================== prompt validation =====================
@@ -1736,58 +1908,36 @@ handlers.towerPanel = function(player, ps, prompt)
 		return
 	end
 	if not m.towerPower then
-		notify(player, "The console has no power. Throw the switch at the foot of the tower.", "warn")
+		notifyKey(player, "car.noPower", "warn")
 		return
 	end
 	if m.signalSent then
 		return
 	end
 	m.signalSent = true
-	-- v0.9.7.6: explicit scenario states + [CAR] timing (see carLog)
+	-- v0.9.8: explicit scenario states + [CAR] timing (see carLog). The car is no
+	-- longer parked at the gate waiting: the signal starts the arrival drive from
+	-- the forest staging spot — the approach IS the scene.
 	m.carState = "arriving"
 	m.carSignalAt = now()
-	carLog("Signal sent", "the car is 10 s out")
+	carLog("Signal sent", "the car starts its arrival drive")
 	prompt.Enabled = false
 	-- v0.9.5: the engine starts the moment the car pulls up
 	map.carEngine:SetAttribute("Running", true)
 	map.towerSiren:Play()
 	threatEvent("towerSignal", prompt.Parent.Position)
-	notifyTeam("Signal sent! The siren carries across the forest — it is coming to the tower.", "warn")
-	task.delay(10, function()
+	notifyTeamKey("car.signalSent", "warn")
+	if m.falseTrust >= Config.FakeTrustToTrap then
+		m.wrongEvac = true
+		pcall(radioKeyAll, "radio.evacFake", "fake") -- a radio failure must not block the scene
+	else
+		pcall(radioKeyAll, "radio.evac", "real")
+	end
+	task.delay(1.0, function()
 		if match ~= m or m.ended or m.carState ~= "arriving" then
 			return -- match over, or the arrival already ran: never fire twice
 		end
-		m.carArrived = true
-		m.carState = "stopped"
-		if m.falseTrust >= Config.FakeTrustToTrap then
-			m.wrongEvac = true
-			pcall(radioAll, Config.RadioEvacFake, "fake") -- a radio failure must not block the scene
-		else
-			pcall(radioAll, Config.RadioEvac, "real")
-		end
-		map.carEngine:Play()
-		for _, d in ipairs(map.car:GetDescendants()) do
-			if d:IsA("SpotLight") then
-				d.Enabled = true
-			end
-		end
-		map.prompts.car.Enabled = true
-		-- v0.9.7.5: v0.9.7.3 promised this flip but never wrote it — the prompt
-		-- stayed "The car is cold" with HoldDuration 0, so a single tap boarded
-		-- and the car left the instant the rider sat down. Now the arrived car
-		-- really demands the 1.5 s hold it advertises.
-		map.prompts.car.ActionText = "Get in the car"
-		map.prompts.car:SetAttribute("HoldKey", "car")
-		map.prompts.car.HoldDuration = Config.BaseHold.car
-		notifyTeam("The evacuation car is here — hold E at the door for a second and a half to get in.", "good")
-		if not m.gateOpen then
-			-- v0.9.7.6: the car waits BEHIND the closed gate (z=300 vs the car at
-			-- z=330) — without this the team sees a standing car and zero feedback,
-			-- which read as "the car arrives and just sits there"
-			notifyTeam("The gate is closed — hold the winch, or power the swamp relay and use the gate panel, to reach the car.", "warn")
-		end
-		carLog("Arrival completed", "prompt live at the door — hold E 1.5 s to board")
-		markDirty()
+		carArriveDrive()
 	end)
 	markDirty()
 end
@@ -1800,7 +1950,7 @@ handlers.relayPower = function(player, ps, prompt)
 	m.relayPower = true
 	prompt.Enabled = false
 	map.relayBlink.Color = Color3.fromRGB(255, 70, 60)
-	notifyTeam("Relay batteries on.", "good")
+	notifyTeamKey("relay.batteriesOn", "good")
 	markDirty()
 end
 
@@ -1840,20 +1990,20 @@ handlers.gatePanel = function(player, ps, prompt)
 		return
 	end
 	if not m.relayOn then
-		notify(player, "The gate motor is dead. You need the swamp relay — or hold the winch by hand.", "warn")
+		notifyKey(player, "gate.motorDead", "warn")
 		return
 	end
 	m.gateElectric = true
 	m.gateOpen = true
 	MapBuilder.tweenGate(map, true)
-	notifyTeam("The gate is open (motor).", "good")
+	notifyTeamKey("gate.openMotor", "good")
 	markDirty()
 end
 
 handlers.winch = function(player, ps, prompt)
 	local m = match
 	if m.gateElectric then
-		notify(player, "The gate is already open.", "info")
+		notifyKey(player, "winch.alreadyOpen", "info")
 		return
 	end
 	if ps.status == "holding" then
@@ -1869,12 +2019,12 @@ handlers.winch = function(player, ps, prompt)
 		end
 		setPrompt(prompt, "Hold the winch")
 		syncPS(player, ps)
-		notifyTeam(player.DisplayName .. " let go of the winch — the gate is closing.", "warn")
+		notifyTeamKey("winch.letGo", "warn", player.DisplayName)
 		markDirty()
 		return
 	end
 	if m.winchHolder then
-		notify(player, "Someone is already holding the winch.", "info")
+		notifyKey(player, "winch.someoneHolding", "info")
 		return
 	end
 	ps.status = "holding"
@@ -1888,28 +2038,31 @@ handlers.winch = function(player, ps, prompt)
 	end
 	setPrompt(prompt, "Let go of the winch")
 	syncPS(player, ps)
-	notifyTeam(player.DisplayName .. " is holding the winch! Everyone else — to the car.", "warn")
+	notifyTeamKey("winch.holder", "warn", player.DisplayName)
 	markDirty()
 end
 
 handlers.car = function(player, ps, prompt)
 	local m = match
 	if m.carState == "arriving" then
-		notify(player, "The car is still on its way — it will be at the gate in a moment.", "info")
+		notifyKey(player, "car.enroute", "info")
 		return
 	end
 	if not m.carArrived then
-		notify(player, "The engine is cold — the car waits at the gate until someone sends a signal from the watchtower. Then it takes the whole team out.", "info")
+		-- the car is parked at its forest staging spot, out of sight — the only
+		-- way to call it is the tower signal (v0.9.8: the car.cold text was
+		-- written for the old "parked at the gate" layout and would lie)
+		notifyKey(player, "car.callFirst", "info")
 		return
 	end
 	if m.departing then
-		notify(player, "The car is already pulling away — hold on!", "warn")
+		notifyKey(player, "car.away", "warn")
 		return
 	end
 	if not m.gateOpen then
 		-- v0.9.7.6: say HOW to open it — a closed gate here used to read as
 		-- "the car just stands there", which is exactly what testers reported
-		notify(player, "The gate is closed — hold the winch to open it (you must keep holding), or power the relay panel at the booth first.", "warn")
+		notifyKey(player, "car.gateClosed", "warn")
 		return
 	end
 	if ps.status ~= "active" then
@@ -1932,7 +2085,7 @@ handlers.car = function(player, ps, prompt)
 	carLog("Player entering", player.DisplayName .. " -> seat " .. (seatIndex + 1) .. ", ~2 s climb-in, 6 s hard deadline")
 	setFlash(player, ps, false)
 	syncPS(player, ps)
-	notifyTeam(player.DisplayName .. " is getting in the car.", "good")
+	notifyTeamKey("car.gettingIn", "good", player.DisplayName)
 	if not m.firstBoardAt then
 		m.firstBoardAt = now()
 	end
@@ -2019,7 +2172,7 @@ handlers.car = function(player, ps, prompt)
 			ps.status = "boarded"
 			carLog("Player entered", ("%.1fs climb-in"):format(ps.boardedAt and (now() - ps.boardedAt) or 0))
 			syncPS(player, ps)
-			notifyTeam(player.DisplayName .. " is in the car.", "good")
+			notifyTeamKey("car.in", "good", player.DisplayName)
 			markDirty()
 		end
 		if not (c and hum and r and body) then
@@ -2216,7 +2369,7 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 	-- (the gate needs their hands), and the car prompt needs a 1.5 s hold — say so.
 	if ps.status == "holding" then
 		if kind == "car" then
-			notify(player, "You are holding the winch — the gate stays open only while you hold it. Press the winch again to let go, then hold E at the car door.", "warn")
+			notifyKey(player, "car.holdWinch", "warn")
 			return
 		end
 		if kind ~= "winch" then
@@ -2520,6 +2673,16 @@ R.Request.OnServerEvent:Connect(function(player, kind, arg)
 		end
 		if arg.gfx == "high" or arg.gfx == "low" then
 			s.gfx = arg.gfx
+		end
+		-- v0.9.8: interface language — persisted with the profile and applied to
+		-- the live match immediately (server notifications resolve per player)
+		if arg.lang == "ru" or arg.lang == "en" then
+			s.lang = arg.lang
+			local ps = match and match.players[player]
+			if ps then
+				ps.lang = arg.lang
+			end
+			player:SetAttribute("Lang", arg.lang)
 		end
 		if type(arg.binds) == "table" then
 			local binds, used = {}, {}
@@ -2986,7 +3149,7 @@ local function tickWorld(dt)
 			if not m.fullBoardAt then
 				m.fullBoardAt = now()
 				carLog("All riders aboard", "pulling out in 0.6 s")
-				notifyTeam("Everyone is in — hold on!", "good")
+				notifyTeamKey("car.allIn", "good")
 			end
 			if now() - m.fullBoardAt >= 0.6 then
 				departCar()

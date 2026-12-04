@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.9.7.6"
+Config.Version = "0.9.8"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 
@@ -285,7 +285,7 @@ Config.ScareSounds = { BB_Sting = true, BB_MonsterScream = true }
 
 -- ============ Default settings ============
 Config.DefaultSettings = {
-	master = 0.8, music = 0.6, scare = 0.8, sens = 1, headBob = true, shake = true,
+	master = 0.8, music = 0.6, scare = 0.8, sens = 1, headBob = true, shake = true, lang = "ru",
 	gfx = "high", sprintToggle = false, binds = {},
 }
 

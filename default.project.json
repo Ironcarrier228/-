@@ -17,6 +17,12 @@
 				},
 				"Audio": {
 					"$path": "src/shared/Audio.luau"
+				},
+				"Locales": {
+					"$path": "src/shared/Locales.luau"
+				},
+				"Theme": {
+					"$path": "src/shared/Theme.luau"
 				}
 			}
 		},

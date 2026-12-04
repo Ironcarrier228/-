@@ -16,13 +16,15 @@ local player = Players.LocalPlayer
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Audio = require(Shared:WaitForChild("Audio"))
+local Locales = require(Shared:WaitForChild("Locales")) -- v0.9.8: RU/EN interface text
+local Theme = require(Shared:WaitForChild("Theme"))     -- v0.9.8: RU-safe typography + pizza palette
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local R = {}
 for _, n in ipairs({ "Lobby", "Profile", "Match", "Notify", "Radio", "Fx", "Ending", "Intro", "Request" }) do
 	R[n] = Remotes:WaitForChild(n)
 end
-local camera = workspace.CurrentCamera
-local U = {} -- v0.8: rarely used helpers live here (keeps the script under the local-variable limit)
+	local camera = workspace.CurrentCamera
+	local U = {} -- v0.8: rarely used helpers live here (keeps the script under the local-variable limit)
 
 -- ===================== state =====================
 local profile = nil
@@ -30,6 +32,7 @@ local lobbyData = nil
 local matchData = nil
 local settings = table.clone(Config.DefaultSettings)
 settings.binds = {}
+U.lang = (settings.lang or "ru") -- v0.9.8: active interface language, synced from the profile
 local inEnding = false
 local applyGraphics -- defined below
 local warned = {}     -- dark-place warnings already shown this match
@@ -824,10 +827,18 @@ function U.renderSettings()
 	slider("Ending music", "music", 0, 1, 0.1)
 	slider("Jump-scare volume", "scare", 0, 1, 0.1)
 	slider("Camera sensitivity", "sens", 0.2, 3, 0.2)
-	toggle("Head bob", "headBob", "On", "Off")
-	toggle("Camera shake", "shake", "On", "Off")
-	toggle("Sprint", "sprintToggle", "Toggle", "Hold")
-	toggle("Graphics", "gfx", "High", "Low (phones)", { "high", "low" })
+		toggle("Head bob", "headBob", "On", "Off")
+		toggle("Camera shake", "shake", "On", "Off")
+		toggle("Sprint", "sprintToggle", "Toggle", "Hold")
+		toggle("Graphics", "gfx", "High", "Low (phones)", { "high", "low" })
+		-- v0.9.8: interface language (RU default, RU-safe typography). The menu
+		-- re-renders on open, so the label never needs a live update.
+		local langRow = row(settingsMenu.body, 46, order)
+		label(langRow, { Size = UDim2.new(0.55, 0, 1, -8), Position = UDim2.new(0, 12, 0, 4), Text = "Interface language", TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 33 })
+		button(langRow, { Size = UDim2.new(0, 200, 0, 34), Position = UDim2.new(1, -212, 0, 6), Text = settings.lang == "en" and "English" or "Русский", ZIndex = 33 }, function()
+			settings.lang = settings.lang == "en" and "ru" or "en"
+			U.saveSettings()
+		end)
 end
 settingsMenu.onOpen = U.renderSettings
 
@@ -1426,6 +1437,33 @@ U.healthFill = bar(12, Color3.fromRGB(190, 80, 70), "Health")
 local staminaFill = bar(32, Color3.fromRGB(150, 180, 190), "Stamina")
 U.batteryFill = bar(52, Color3.fromRGB(230, 210, 120), "Flashlight")
 U.invLabel = label(statusPanel, { Size = UDim2.new(1, -16, 0, 40), Position = UDim2.new(0, 8, 0, 70), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxSize = 14 })
+
+-- v0.9.8: the pizza-slice inventory button — the whole interface lives in
+-- PizzaInv.client.luau (own client script; it reads the shared language)
+local pizzaBtn = make("TextButton", {
+	Name = "PizzaBtn", AnchorPoint = Vector2.new(1, 0), Size = UDim2.new(0, 56, 0, 56),
+	Position = UDim2.new(1, -12, 0, 46), BackgroundColor3 = Theme.Color.cheese, BackgroundTransparency = 0.1,
+	Font = Enum.Font.SourceSansBold, TextSize = 26, TextColor3 = Theme.Color.crust, Text = "🍕", ZIndex = 22,
+}, hud)
+do
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0.3, 0)
+	c.Parent = pizzaBtn
+	local s = Instance.new("UIStroke")
+	s.Color = Theme.Color.crust
+	s.Thickness = 2
+	s.Transparency = 0.3
+	s.Parent = pizzaBtn
+end
+U.pizzaBtn = pizzaBtn
+pizzaBtn.Activated:Connect(function()
+	local reg = ReplicatedStorage:FindFirstChild("BBShared")
+	local holder = reg and reg:FindFirstChild("PizzaInv")
+	local api = holder and holder.Value
+	if api and api.toggle then
+		api.toggle()
+	end
+end)
 -- ability (bottom centre-left)
 local abilityLabel = label(hud, { Size = UDim2.new(0, 260, 0, 22), Position = UDim2.new(0, 16, 1, -160), Text = "", TextColor3 = WARM, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 15 })
 -- radio subtitle
@@ -1621,6 +1659,17 @@ UserInputService.InputBegan:Connect(function(input, processed)
 			return
 		end
 	end
+	-- v0.9.8: I / gamepad L1 — the pizza-slice inventory (PizzaInv.client.luau,
+	-- reached through the BBShared registry so either script may start first)
+	if kc == Enum.KeyCode.I or kc == Enum.KeyCode.ButtonL1 then
+		local reg = ReplicatedStorage:FindFirstChild("BBShared")
+		local holder = reg and reg:FindFirstChild("PizzaInv")
+		local api = holder and holder.Value
+		if api and api.toggle then
+			api.toggle()
+		end
+		return
+	end
 	local action = lookupAction(kc)
 	if not action then
 		return
@@ -1785,6 +1834,17 @@ R.Profile.OnClientEvent:Connect(function(p)
 	applyAudioSettings()
 	applyGraphics()
 	coinsLabel.Text = "Coins: " .. p.coins
+	-- v0.9.8: the profile carries the interface language — push it to the
+	-- replicated copy so the pizza inventory (and any late UI) reads the right one
+	U.lang = settings.lang
+	do
+		local reg = ReplicatedStorage:FindFirstChild("BBShared")
+		local holder = reg and reg:FindFirstChild("PizzaInv")
+		local api = holder and holder.Value
+		if api and api.refresh then
+			api.refresh()
+		end
+	end
 	if openMenuName == "shop" then
 		renderShop()
 	elseif openMenuName == "classes" then
@@ -1812,7 +1872,7 @@ R.Match.OnClientEvent:Connect(function(d)
 		end
 	end
 	for i, t in ipairs(d.team or {}) do
-		local st = ({ active = "", downed = " — DOWN!", out = " — missing", holding = " — holding the winch", boarding = " — getting in", boarded = " — in the car" })[t.status] or ""
+		local st = ({ active = "", downed = Locales.forPlayer(player, "hud.map.downed"), out = Locales.forPlayer(player, "hud.map.out"), holding = Locales.forPlayer(player, "hud.map.holding"), boarding = Locales.forPlayer(player, "hud.map.boarding"), boarded = Locales.forPlayer(player, "hud.map.boarded") })[t.status] or ""
 		label(teamHud, { Size = UDim2.new(1, 0, 0, 20), Text = t.name .. " · " .. Config.class(t.class).name .. st, TextColor3 = t.status == "downed" and RED or COLD, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = i, MaxSize = 15 })
 	end
 end)
@@ -1980,12 +2040,17 @@ local SHOTS = {
 -- right at Roblox's 200-local-register limit — adding three top-level locals in
 -- v0.9.7 is what made the compiler die on `riseTiles` ("Out of local registers
 -- ... exceeded limit 200"). Fields on U cost zero main-chunk registers.
-U.carCam = { active = false, blend = 0, body = nil }
+-- v0.9.8: ride camera rewrite, from the field report "the character vanishes and
+-- the camera zooms in after boarding". Causes found in the old code: (1) the
+-- blend lerped the camera in a straight line — straight THROUGH the car body,
+-- so the screen filled with cabin interior and the rider "disappeared"; (2) the
+-- FOV was pinned to 70 here and in the movement-feel branch — a visible zoom
+-- lurch the moment the player sat down. New behaviour: an arcing blend over the
+-- roof, a comfortable over-the-rear-seat view (the rider stays visible through
+-- the glass), smooth follow while driving, geometry pull-in, ZERO FOV changes,
+-- and a soft 0.7 s hand-back on exit.
+U.carCam = { active = false, blendIn = 0, exitT = 0, body = nil, from = nil, ctrl = nil, fromLook = nil, params = nil }
 
--- The ride camera as its own function, so the per-frame handler stays lean:
--- while the local player is seated, a scriptable view above/behind the roof
--- follows the car (never clips geometry, FOV pinned at 70); on exit it blends
--- back to the character over ~0.7 s before handing the camera over.
 function U.updateCarCam(dt, playing, st, root, hum)
 	local carCam = U.carCam
 	local seatedNow = playing and st == "boarded" and not inEnding
@@ -1997,23 +2062,52 @@ function U.updateCarCam(dt, playing, st, root, hum)
 		end
 		local body = carCam.body
 		if body and body.Parent then
+			-- body-relative pose: floats just above the rear deck, under the roof
+			-- line, looking down the road ahead through the cabin glass
+			local desiredPos = (body.CFrame * CFrame.new(0, 3.35, -6.4)).Position
+			local desiredLook = (body.CFrame * CFrame.new(0, 2.6, 8)).Position
 			if not carCam.active then
 				carCam.active = true
-				carCam.blend = 0
+				carCam.blendIn = 0
+				carCam.exitT = 0
+				carCam.from = camera.CFrame.Position
+				carCam.fromLook = camera.CFrame.Position + camera.CFrame.LookVector * 40
+				carCam.ctrl = (carCam.from + desiredPos) * 0.5 + Vector3.new(0, 7.5, 0)
 				camera.CameraType = Enum.CameraType.Scriptable
 			end
-			local desired = CFrame.lookAt(
-				(body.CFrame * CFrame.new(0, 5.6, -11)).Position,
-				(body.CFrame * CFrame.new(0, 2.2, 9)).Position
-			)
-			camera.CFrame = camera.CFrame:Lerp(desired, math.min(1, dt * 4.5))
-			if camera.FieldOfView ~= 70 then
-				camera.FieldOfView += (70 - camera.FieldOfView) * math.min(1, dt * 6)
+			if carCam.blendIn < 0.9 then
+				-- quadratic bezier over the roof; the look point rotates from the
+				-- launch orientation to the ride orientation — no snap, no sweep
+				-- through the body
+				carCam.blendIn += dt
+				local t = math.clamp(carCam.blendIn / 0.9, 0, 1)
+				t = t * t * (3 - 2 * t)
+				local a = carCam.from:Lerp(carCam.ctrl, t)
+				local b = carCam.ctrl:Lerp(desiredPos, t)
+				camera.CFrame = CFrame.lookAt(a:Lerp(b, t), carCam.fromLook:Lerp(desiredLook, t))
+			else
+				camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(desiredPos, desiredLook), math.min(1, dt * 6))
 			end
+			-- never let geometry slide between the camera and the car
+			local camPos = camera.CFrame.Position
+			local toLook = desiredLook - camPos
+			if toLook.Magnitude > 1.5 then
+				if not carCam.params then
+					carCam.params = RaycastParams.new()
+					carCam.params.FilterType = Enum.RaycastFilterType.Exclude
+				end
+				carCam.params.FilterDescendantsInstances = { body }
+				local hit = workspace:Raycast(camPos, toLook, carCam.params)
+				if hit and (hit.Position - camPos).Magnitude < toLook.Magnitude - 0.6 then
+					local safe = math.max(1.2, (hit.Position - camPos).Magnitude - 0.5)
+					camera.CFrame = CFrame.lookAt(camPos, camPos + toLook.Unit * safe)
+				end
+			end
+			-- v0.9.8: the FOV is NEVER touched here — no zoom on boarding, ever
 		end
 	elseif carCam.active then
-		carCam.blend += dt
-		if root and root.Parent and carCam.blend < 0.7 then
+		carCam.exitT += dt
+		if root and root.Parent and carCam.exitT < 0.7 then
 			local back = CFrame.lookAt(
 				(root.CFrame * CFrame.new(0, 2.4, 7.5)).Position,
 				root.Position + Vector3.new(0, 1.4, 0)
@@ -2032,6 +2126,10 @@ end
 
 R.Ending.OnClientEvent:Connect(function(d)
 	inEnding = true
+	-- v0.9.8: the "onestays" ending names the holder — localize the %s in place
+	if d.key == "onestays" and d.text then
+		d.text = Locales.forPlayer(player, "ending.onestays", d.holderName or "Someone")
+	end
 	U.carCam.active = false -- the ride camera must not fight the ending shot
 	closeMenus()
 	hud.Visible = false
@@ -2230,13 +2328,9 @@ RunService.RenderStepped:Connect(function(dt)
 		staminaFill.Size = UDim2.new(math.clamp((player:GetAttribute("Stamina") or 100) / maxSt, 0, 1), 0, 1, 0)
 		staminaFill.BackgroundColor3 = player:GetAttribute("Exhausted") and RED or Color3.fromRGB(150, 180, 190)
 		U.batteryFill.Size = UDim2.new(math.clamp((player:GetAttribute("Battery") or 0) / Config.BatterySeconds, 0, 1), 0, 1, 0)
-		local carry = player:GetAttribute("Carry") or ""
-		local items = {}
-		for key in string.gmatch(carry, "[^,]+") do
-			table.insert(items, Config.Items[key] and Config.Items[key].name or key)
-		end
-		U.invLabel.Text = string.format("Spare batteries: %d · Medkits: %d%s\nIn hand: %s", player:GetAttribute("Spares") or 0, player:GetAttribute("Medkits") or 0,
-			(player:GetAttribute("Tokens") or 0) > 0 and " · Token" or "", #items > 0 and table.concat(items, ", ") or "—")
+		-- v0.9.8: the old text inventory label is retired — the pizza inventory
+		-- (PizzaInv.client.luau, key I) owns the inventory UI now
+		U.invLabel.Visible = false
 		local cls = myClass()
 		if cls.ability then
 			local left = player:GetAttribute("AbilityLeft") or 0
@@ -2269,7 +2363,7 @@ RunService.RenderStepped:Connect(function(dt)
 			statusOverlay.Text = "Dragged into the dark… You'll wake up at the station."
 			statusOverlay.Visible = true
 		elseif st == "holding" then
-			statusOverlay.Text = "You are holding the winch. Let go — press E at the winch again."
+			statusOverlay.Text = Locales.forPlayer(player, "hud.holdingWinch")
 			statusOverlay.TextColor3 = WARM
 			statusOverlay.Visible = true
 		else
@@ -2281,7 +2375,10 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- movement feel: head bob, FOV, footsteps, breathing
-	if playing and active and hum and root and not inEnding then
+	-- v0.9.8: while boarding/seated the FOV is left ALONE — the old code lerped
+	-- it to 70 (or hard-set 70) the moment the player stopped moving, which read
+	-- as an unexpected zoom right after climbing in
+	if playing and active and hum and root and not inEnding and st ~= "boarding" and st ~= "boarded" then
 		local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
 		local running = speed > Config.WalkSpeed + 2
 		local target = running and 76 or 70
@@ -2329,7 +2426,7 @@ RunService.RenderStepped:Connect(function(dt)
 		elseif breath.IsPlaying then
 			breath:Stop()
 		end
-	elseif hum and not inEnding then
+	elseif hum and not inEnding and st ~= "boarding" and st ~= "boarded" then
 		hum.CameraOffset = shiftLockOn and Vector3.new(1.7, 0.4, 0) or Vector3.zero
 		if camera.FieldOfView ~= 70 then
 			camera.FieldOfView = 70
