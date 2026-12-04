@@ -85,24 +85,25 @@ local function burst(parent, pos, color, count, size)
 	end
 end
 
--- stylised code car; front faces local -Z so CFrame.lookAt drives it nose-first
+-- stylised code VAN (v0.9.4.2: ~1.8x bigger so a whole team fits inside and the
+-- climb-in reads on camera); front faces local -Z so CFrame.lookAt drives it nose-first
 local function buildCar(parent)
 	local m = Instance.new("Model")
 	m.Name = "BB_IntroCar"
 	m.Parent = parent
 	local body = Color3.fromRGB(52, 58, 62)
 	local dark = Color3.fromRGB(22, 24, 26)
-	local chassis = part({ Name = "Chassis", Size = Vector3.new(2.2, 0.9, 4.6), CFrame = CFrame.new(0, 0.95, 0), Color = body, Material = Enum.Material.Metal }, m)
-	part({ Name = "Cabin", Size = Vector3.new(2.0, 0.95, 2.1), CFrame = CFrame.new(0, 1.85, 0.35), Color = dark, Material = Enum.Material.Metal }, m)
-	part({ Name = "Windshield", Size = Vector3.new(1.8, 0.7, 0.1), CFrame = CFrame.new(0, 1.85, -0.75), Color = Color3.fromRGB(130, 160, 170), Material = Enum.Material.Glass, Transparency = 0.35 }, m)
+	local chassis = part({ Name = "Chassis", Size = Vector3.new(4.0, 1.6, 8.0), CFrame = CFrame.new(0, 1.6, 0), Color = body, Material = Enum.Material.Metal }, m)
+	part({ Name = "Cabin", Size = Vector3.new(3.7, 3.4, 5.4), CFrame = CFrame.new(0, 4.1, 0.5), Color = dark, Material = Enum.Material.Metal }, m)
+	part({ Name = "Windshield", Size = Vector3.new(3.3, 1.7, 0.16), CFrame = CFrame.new(0, 4.4, -2.28), Color = Color3.fromRGB(130, 160, 170), Material = Enum.Material.Glass, Transparency = 0.35 }, m)
 	local wheels = {}
-	for _, wx in ipairs({ -1.15, 1.15 }) do
-		for _, wz in ipairs({ -1.5, 1.5 }) do
+	for _, wx in ipairs({ -2.0, 2.0 }) do
+		for _, wz in ipairs({ -2.8, 2.8 }) do
 			local w = part({
 				Name = "Wheel",
 				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(0.9, 0.55, 0.55),
-				CFrame = CFrame.new(wx, 0.55, wz) * CFrame.Angles(0, 0, math.pi / 2),
+				Size = Vector3.new(1.6, 1.9, 1.9),
+				CFrame = CFrame.new(wx, 0.95, wz) * CFrame.Angles(0, 0, math.pi / 2),
 				Color = Color3.fromRGB(14, 14, 14),
 				Material = Enum.Material.Rubber,
 			}, m)
@@ -110,25 +111,25 @@ local function buildCar(parent)
 			wheels[#wheels + 1] = w
 		end
 	end
-	part({ Name = "HeadL", Size = Vector3.new(0.42, 0.24, 0.1), CFrame = CFrame.new(-0.7, 1.0, -2.3), Color = Color3.fromRGB(255, 240, 190), Material = Enum.Material.Neon }, m)
-	part({ Name = "HeadR", Size = Vector3.new(0.42, 0.24, 0.1), CFrame = CFrame.new(0.7, 1.0, -2.3), Color = Color3.fromRGB(255, 240, 190), Material = Enum.Material.Neon }, m)
-	part({ Name = "TailL", Size = Vector3.new(0.42, 0.24, 0.1), CFrame = CFrame.new(-0.7, 1.0, 2.3), Color = Color3.fromRGB(200, 30, 20), Material = Enum.Material.Neon }, m)
-	part({ Name = "TailR", Size = Vector3.new(0.42, 0.24, 0.1), CFrame = CFrame.new(0.7, 1.0, 2.3), Color = Color3.fromRGB(200, 30, 20), Material = Enum.Material.Neon }, m)
+	part({ Name = "HeadL", Size = Vector3.new(0.7, 0.4, 0.14), CFrame = CFrame.new(-1.3, 1.7, -4.05), Color = Color3.fromRGB(255, 240, 190), Material = Enum.Material.Neon }, m)
+	part({ Name = "HeadR", Size = Vector3.new(0.7, 0.4, 0.14), CFrame = CFrame.new(1.3, 1.7, -4.05), Color = Color3.fromRGB(255, 240, 190), Material = Enum.Material.Neon }, m)
+	part({ Name = "TailL", Size = Vector3.new(0.7, 0.4, 0.14), CFrame = CFrame.new(-1.3, 1.7, 4.05), Color = Color3.fromRGB(200, 30, 20), Material = Enum.Material.Neon }, m)
+	part({ Name = "TailR", Size = Vector3.new(0.7, 0.4, 0.14), CFrame = CFrame.new(1.3, 1.7, 4.05), Color = Color3.fromRGB(200, 30, 20), Material = Enum.Material.Neon }, m)
 	local glow = Instance.new("PointLight")
 	glow.Name = "HeadGlow"
-	glow.Range = 22
-	glow.Brightness = 1.4
+	glow.Range = 30
+	glow.Brightness = 1.8
 	glow.Color = Color3.fromRGB(255, 238, 190)
 	glow.Shadows = false
 	glow.Parent = chassis
-	-- seat anchors (car-local, for the HumanoidRootPart)
+	-- seat anchors (car-local, for the HumanoidRootPart): two columns, three rows
 	local seats = {
-		CFrame.new(-0.55, 1.75, -0.35),
-		CFrame.new(0.55, 1.75, -0.35),
-		CFrame.new(-0.55, 1.75, 0.75),
-		CFrame.new(0.55, 1.75, 0.75),
-		CFrame.new(-0.55, 1.75, 1.6),
-		CFrame.new(0.55, 1.75, 1.6),
+		CFrame.new(-0.95, 2.9, -1.5),
+		CFrame.new(0.95, 2.9, -1.5),
+		CFrame.new(-0.95, 2.9, 0.3),
+		CFrame.new(0.95, 2.9, 0.3),
+		CFrame.new(-0.95, 2.9, 2.1),
+		CFrame.new(0.95, 2.9, 2.1),
 	}
 	return m, wheels, seats
 end
@@ -226,16 +227,45 @@ function IntroCut.play(ctx)
 		end
 		task.wait(1.0)
 
-		-- BEAT 3 — the team boards
+		-- BEAT 3 — the team boards: they step out beside the van's door and climb
+		-- in one by one (an arc over the sill), so the chase cam shows them getting
+		-- in instead of blinking into seats
 		fire(R, "board")
 		task.wait(1.1)
 		for i, p in ipairs(team) do
-			local c = p.Character
-			if c then
-				c:PivotTo(car:GetPivot() * seatCF(seats, i))
-			end
+			task.spawn(function()
+				local c = p.Character
+				if not c then
+					return
+				end
+				task.wait(0.3 * (i - 1))
+				if not c.Parent then
+					return
+				end
+				-- 1) standing on the ground at the door side
+				local doorCF = car:GetPivot() * CFrame.new(3.8, 2.6, 1.0) * CFrame.Angles(0, math.pi / 2, 0)
+				c:PivotTo(doorCF)
+				task.wait(0.5)
+				if not c.Parent then
+					return
+				end
+				-- 2) climb: door -> over the sill -> seat
+				local seat = car:GetPivot() * seatCF(seats, i)
+				local from = c:GetPivot()
+				local mid = from:Lerp(seat, 0.5) + Vector3.new(0, 1.8, 0)
+				for _, leg in ipairs({ { from, mid }, { mid, seat } }) do
+					for t = 0.2, 1.01, 0.2 do
+						if not c.Parent then
+							return
+						end
+						c:PivotTo(leg[1]:Lerp(leg[2], t))
+						task.wait(0.06)
+					end
+				end
+				c:PivotTo(seat)
+			end)
 		end
-		task.wait(1.5)
+		task.wait(3.4)
 
 		-- BEAT 4 — the silhouette appears behind: the car whips around and flees
 		-- EAST along the main road (the side road dead-ends into the CINEMA, the
@@ -298,7 +328,7 @@ function IntroCut.play(ctx)
 				car:PivotTo(to)
 			end
 		end)
-		local fireAnchor = part({ Name = "BB_WreckFireAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CFrame = car:GetPivot() * CFrame.new(0, 1.6, -0.5) }, car)
+		local fireAnchor = part({ Name = "BB_WreckFireAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CFrame = car:GetPivot() * CFrame.new(0, 5.2, 0.3) }, car)
 		local fe = Instance.new("ParticleEmitter")
 		fe.Name = "BB_WreckFire"
 		fe.Texture = "rbxasset://textures/particles/fire_main.dds"

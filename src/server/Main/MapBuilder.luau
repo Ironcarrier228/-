@@ -2491,6 +2491,7 @@ function MapBuilder.build()
 	end
 	local forest = folder("Forest", root)
 	local count = 0
+	local treePos = {}
 	for _ = 1, 1400 do
 		if count >= 460 then
 			break
@@ -2512,8 +2513,60 @@ function MapBuilder.build()
 			if rng:NextNumber() < 0.35 then
 				bush(forest, Vector3.new(x + rng:NextNumber(-5, 5), 0, z + rng:NextNumber(-5, 5)))
 			end
+			treePos[#treePos + 1] = p
 			count += 1
 		end
+	end
+	-- v0.9.4.2: the cutscene wake-up spot — the densest tree cluster, so the team
+	-- wakes up IN the forest between trunks instead of in a clearing at its edge
+	-- (the old map.startCF sat in a 34-stud keep-clear bubble by the south belt)
+	local bestSpot, bestN = nil, -1
+	for i = 1, #treePos do
+		local a = treePos[i]
+		local n = 0
+		for j = 1, #treePos do
+			if i ~= j and (treePos[j] - a).Magnitude < 22 then
+				n += 1
+			end
+		end
+		if n > bestN then
+			bestN, bestSpot = n, a
+		end
+	end
+	if bestSpot then
+		-- don't stand inside a trunk (they are collidable): use the gap between
+		-- bestSpot and its nearest neighbour, then nudge out of any closer trunk
+		local nearest, nearestD = nil, math.huge
+		for _, q in ipairs(treePos) do
+			if q ~= bestSpot then
+				local d = (q - bestSpot).Magnitude
+				if d < nearestD then
+					nearestD, nearest = d, q
+				end
+			end
+		end
+		local spot = nearest and ((bestSpot + nearest) / 2) or bestSpot
+		for _ = 1, 6 do
+			local moved = false
+			for _, q in ipairs(treePos) do
+				local d = spot - q
+				local len = d.Magnitude
+				if len < 3 then
+					spot += (len > 0.01 and d.Unit or Vector3.new(1, 0, 0)) * (3 - len)
+					moved = true
+				end
+			end
+			if not moved then
+				break
+			end
+		end
+		local gy = groundY(spot.X, spot.Z)
+		local p3 = Vector3.new(spot.X, gy, spot.Z)
+		local look = Vector3.new(0, gy, 0)
+		if (p3 - look).Magnitude < 3 then
+			look += Vector3.new(0, 0, 1) -- lookAt needs a distinct target
+		end
+		map.forestCF = CFrame.lookAt(p3, look)
 	end
 	-- dead trees in the swamp
 	for _ = 1, 24 do

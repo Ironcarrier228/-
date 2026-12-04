@@ -2090,9 +2090,11 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- local flashlight: held in the right hand, follows the camera with a little sway; aim up, down, anywhere
-	-- v0.9.4.1: no torch in the lobby at all — the view model only exists in a match
-	local flashOn = playing and player:GetAttribute("Flash") == true and active
-	local showVM = not inEnding and settings.gfx ~= "off" and player:GetAttribute("Cutscene") ~= true and playing
+	-- v0.9.4.2: no torch in the lobby AND none in hand until it is picked up in the
+	-- forest — the view model only appears once the HasFlash attribute is set
+	local hasTorch = player:GetAttribute("HasFlash") == true
+	local flashOn = playing and hasTorch and player:GetAttribute("Flash") == true and active
+	local showVM = not inEnding and settings.gfx ~= "off" and player:GetAttribute("Cutscene") ~= true and playing and hasTorch
 	if showVM then
 		local camCF = camera.CFrame
 		local delta = lastCamCF:ToObjectSpace(camCF)

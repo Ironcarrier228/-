@@ -360,7 +360,7 @@ local function newPS(player, class)
 	return {
 		class = cls.key, status = "active", health = Config.MaxHealth,
 		stamina = Config.StaminaMax * (cls.staminaMult or 1), exhausted = false, lastSprint = 0,
-		sprintReq = false, crouchReq = false, flash = false,
+		sprintReq = false, crouchReq = false, flash = false, hasFlash = false,
 		charge = Config.BatterySeconds, spares = Config.StartSpareBatteries, medkits = 0, tokens = 0,
 		carry = {}, abilityReadyAt = 0, abilityUsed = false, hiddenUntil = 0,
 		downedAt = 0, outAt = 0, secondLifeUsed = false, lastRadio = -99, revives = 0, found = 0,
@@ -375,6 +375,7 @@ local function syncPS(player, ps)
 	player:SetAttribute("Stamina", math.floor(ps.stamina))
 	player:SetAttribute("StaminaMax", Config.StaminaMax * (Config.class(ps.class).staminaMult or 1))
 	player:SetAttribute("Exhausted", ps.exhausted)
+	player:SetAttribute("HasFlash", ps.hasFlash)
 	player:SetAttribute("Battery", math.floor(ps.charge))
 	player:SetAttribute("Spares", ps.spares)
 	player:SetAttribute("Medkits", ps.medkits)
@@ -997,10 +998,70 @@ local function sendToLobby(player)
 	end
 end
 
+-- v0.9.4.2: the flashlight is an item you PICK UP, not something handed to you —
+-- one pickup lies at each player's wake-up spot in the forest
+local function spawnFlashPickup(p, atCF)
+	if not map then
+		return
+	end
+	local old = map.root:FindFirstChild("BB_FlashPickup_" .. p.UserId, true)
+	if old then
+		old:Destroy()
+	end
+	local gy = MapBuilder.groundY(atCF.X, atCF.Z)
+	local body = Instance.new("Part")
+	body.Name = "BB_FlashPickup_" .. p.UserId
+	body.Size = Vector3.new(0.34, 0.34, 1.15)
+	body.Color = Color3.fromRGB(44, 48, 52)
+	body.Material = Enum.Material.Metal
+	body.CFrame = CFrame.new(atCF.X, gy + 0.22, atCF.Z) * CFrame.Angles(0, 0.6, 0)
+	body.CanCollide = false
+	body.Parent = map.root
+	local lens = Instance.new("Part")
+	lens.Name = "Lens"
+	lens.Size = Vector3.new(0.4, 0.4, 0.12)
+	lens.Color = Color3.fromRGB(255, 240, 200)
+	lens.Material = Enum.Material.Neon
+	lens.CFrame = body.CFrame * CFrame.new(0, 0, -0.62)
+	lens.CanCollide = false
+	lens.Parent = body
+	local glow = Instance.new("PointLight")
+	glow.Range = 6
+	glow.Brightness = 0.7
+	glow.Color = Color3.fromRGB(255, 235, 190)
+	glow.Shadows = false
+	glow.Parent = body
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Take flashlight"
+	prompt.ObjectText = "Flashlight"
+	prompt.HoldDuration = 0.25
+	prompt.MaxActivationDistance = 6
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = body
+	prompt.Triggered:Connect(function(player)
+		if player ~= p then
+			return
+		end
+		local ps = match and match.players and match.players[player]
+		if not ps or ps.hasFlash then
+			return
+		end
+		ps.hasFlash = true
+		syncPS(player, ps)
+		if body.Parent then
+			body:Destroy()
+		end
+		notify(player, "Flashlight picked up. [F] toggles it, battery drains while on.", "info")
+		R.Fx:FireClient(player, "flashClick")
+	end)
+end
+
 -- v0.9.4: put a player at the forest spawn — used immediately when the cutscene is
--- disabled, and by the cutscene itself once the car has crashed
+-- disabled, and by the cutscene itself once the car has crashed. v0.9.4.2: wakes up
+-- inside the dense forest (map.forestCF), with the flashlight pickup at their feet.
 local function placeInForest(p, i)
-	local cf = map.startCF * CFrame.new((i - 3.5) * 3, 0, 0)
+	local base = (map and map.forestCF) or CFrame.new(0, 4, 268)
+	local cf = base * CFrame.new((i - 3.5) * 3, 0, 0)
 	pcall(function()
 		p:RequestStreamAroundAsync(cf.Position)
 	end)
@@ -1018,6 +1079,7 @@ local function placeInForest(p, i)
 		hum.WalkSpeed = Config.WalkSpeed
 		hum.JumpPower = 50
 	end
+	spawnFlashPickup(p, cf.Position + Vector3.new(1.6, 0, 1.1))
 end
 
 local function startMatch(team)
@@ -2101,6 +2163,11 @@ R.Request.OnServerEvent:Connect(function(player, kind, arg)
 		ps.crouchReq = arg.crouch == true
 	elseif kind == "flash" then
 		if not rateOk(player, kind, 0.25) or (ps.status ~= "active" and ps.status ~= "holding") then
+			return
+		end
+		-- v0.9.4.2: the torch is picked up in the forest, not issued with the gear
+		if not ps.hasFlash then
+			notify(player, "No flashlight yet — pick one up where you woke up.", "warn")
 			return
 		end
 		if not ps.flash and ps.charge <= 0 then
