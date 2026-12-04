@@ -10,8 +10,6 @@
 -- Effects.client.luau for the shake/fade director). The burnt wreck stays behind
 -- as scenery; the monster and the burst props are cleaned up.
 
-local TweenService = game:GetService("TweenService")
-
 local IntroCut = {}
 
 local function fire(R, kind, a)
@@ -76,6 +74,7 @@ local function burst(parent, pos, color, count, size)
 			Material = Enum.Material.WoodPlanks,
 			CFrame = CFrame.new(pos) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6),
 		}, parent)
+		d.Anchored = false -- velocity does nothing on an anchored part
 		d.CanCollide = true
 		d.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 20, 6 + math.random() * 12, (math.random() - 0.5) * 20)
 		task.delay(8, function()
@@ -187,30 +186,28 @@ function IntroCut.play(ctx)
 			end
 		end
 
-		-- BEAT 1 — a window on the station facade blows out (windowSpot is the
-		-- invisible 1×1×1 marker MapBuilder leaves inside the lobby)
+		-- BEAT 1 — across the road, an upper window of the BLACK PINE HOTEL blows
+		-- out (the team spawns on the plaza facing +Z, the hotel facade is at
+		-- world z≈1478 with its window grid starting at y=14 — visible from spawn)
 		task.wait(1.5)
-		local winPart = map.lobby and map.lobby.windowSpot
-		local winPos = (winPart and winPart.Position) or Vector3.new(8, 7.5, 1393)
+		local winPos = Vector3.new(46, 26, 1478)
 		burst(map.root, winPos, Color3.fromRGB(255, 186, 84), 14, 0.55)
 		burst(map.root, winPos, Color3.fromRGB(122, 122, 118), 10, 1.5)
 		fire(R, "explode")
 		task.wait(1.9)
 
-		-- BEAT 2 — the car comes down the south road
+		-- BEAT 2 — the car comes down the side road (plaza-local x -14..14 runs
+		-- north-south in front of the station) and pulls up to the curb at the door
 		local car, wheels, seats = buildCar(workspace)
-		-- the station sits at world z≈1400 with its plaza/roads to the south (+Z);
-		-- the car drives in along the side road (x≈20) and stops on the plaza (x≈20, z≈1424)
 		local path = {
-			Vector3.new(20, 3, 1700),
-			Vector3.new(20, 3, 1590),
-			Vector3.new(20, 3, 1480),
-			Vector3.new(20, 3, 1424),
+			Vector3.new(6, 0, 1650),
+			Vector3.new(6, 0, 1520),
+			Vector3.new(14, 0, 1440),
 		}
 		local carPos = path[1]
 		car:PivotTo(CFrame.lookAt(carPos, carPos + Vector3.new(0, 0, -1)))
 		fire(R, "car")
-		local seg, speed = 1, 30
+		local seg, speed = 1, 38
 		local guard = 0
 		while seg < #path and guard < 600 do
 			guard += 1
@@ -223,7 +220,7 @@ function IntroCut.play(ctx)
 				carPos += dir.Unit * speed * 0.05
 				car:PivotTo(CFrame.lookAt(carPos, carPos + dir.Unit))
 				for _, w in ipairs(wheels) do
-					w.CFrame = w.CFrame * CFrame.Angles(0, 0, -0.5)
+					w.CFrame = w.CFrame * CFrame.Angles(0, -0.5, 0)
 				end
 			end
 		end
@@ -240,26 +237,36 @@ function IntroCut.play(ctx)
 		end
 		task.wait(1.5)
 
-		-- BEAT 4 — the silhouette appears behind and picks them up
+		-- BEAT 4 — the silhouette appears behind: the car whips around and flees
+		-- EAST along the main road (the side road dead-ends into the CINEMA, the
+		-- main road runs open from x=-110 to x=110)
 		local mon = buildMonster(workspace)
-		local dir = CFrame.lookAt(carPos, carPos + Vector3.new(0, 0, -1)).LookVector
-		local gap = 46
+		local startCF = car.CFrame
+		local fleeCF = CFrame.lookAt(carPos, carPos + Vector3.new(1, 0, 0))
+		local turn = 0
+		while turn < 1 do
+			turn += 0.1
+			task.wait(0.05)
+			car:PivotTo(startCF:Lerp(fleeCF, math.min(1, turn)))
+		end
+		local dir = fleeCF.LookVector
+		local gap = 26
 		local monPos = carPos - dir * gap
 		mon:PivotTo(CFrame.lookAt(monPos, monPos + dir))
 		fire(R, "chase")
 		speed = 36
 		local ct, guard2 = 0, 0
-		while gap > 5 and guard2 < 400 do
+		while gap > 4 and guard2 < 400 do
 			guard2 += 1
 			ct += 0.05
 			task.wait(0.05)
-			if ct > 4.5 then
-				speed = math.max(7, speed - 26 * 0.05) -- the engine is dying
+			if ct > 1.5 then
+				speed = math.max(9, speed - 12 * 0.05) -- the engine is dying
 			end
 			carPos += dir * speed * 0.05
 			car:PivotTo(CFrame.lookAt(carPos, carPos + dir))
 			for _, w in ipairs(wheels) do
-				w.CFrame = w.CFrame * CFrame.Angles(0, 0, -0.6)
+				w.CFrame = w.CFrame * CFrame.Angles(0, -0.6, 0)
 			end
 			for i, p in ipairs(team) do
 				local c = p.Character
@@ -274,10 +281,22 @@ function IntroCut.play(ctx)
 
 		-- BEAT 5 — it catches the car: roll-over and fire
 		fire(R, "crash")
-		mon:PivotTo(car.CFrame * CFrame.new(0, 0.5, -7))
-		pcall(function()
-			local tw = TweenService:Create(car, TweenInfo.new(1.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = car.CFrame * CFrame.Angles(0, 0, math.rad(158)) * CFrame.new(0, -1.1, 0) })
-			tw:Play()
+		mon:PivotTo(car.CFrame * CFrame.new(0, 0.5, 6))
+		-- a Model has no CFrame property to tween: roll it frame by frame instead
+		task.spawn(function()
+			local from = car.CFrame
+			local to = from * CFrame.Angles(0, 0, math.rad(158)) * CFrame.new(0, -1.1, 0)
+			local t = 0
+			while t < 1.7 do
+				t += 0.05
+				task.wait(0.05)
+				if car.Parent then
+					car:PivotTo(from:Lerp(to, math.min(1, t / 1.7)))
+				end
+			end
+			if car.Parent then
+				car:PivotTo(to)
+			end
 		end)
 		local fireAnchor = part({ Name = "BB_WreckFireAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CFrame = car.CFrame * CFrame.new(0, 1.6, -0.5) }, car)
 		local fe = Instance.new("ParticleEmitter")
@@ -328,6 +347,9 @@ function IntroCut.play(ctx)
 		fire(R, "end")
 		for _, p in ipairs(team) do
 			p:SetAttribute("Cutscene", nil)
+			if ctx.onAwake then
+				task.spawn(ctx.onAwake, p)
+			end
 		end
 		mon:Destroy()
 		-- the burning wreck stays where it crashed as scenery for a while, then is cleaned up

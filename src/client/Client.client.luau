@@ -2032,7 +2032,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- mode switching
 	lobbyUI.Visible = not playing and not inEnding
-	hud.Visible = playing and not inEnding
+	hud.Visible = playing and not inEnding and player:GetAttribute("Cutscene") ~= true
 	if playing then
 		U.updateMap(root, dt)
 		if hintUntil == 0 then
@@ -2043,7 +2043,7 @@ RunService.RenderStepped:Connect(function(dt)
 		hintUntil = 0
 	end
 	for name, b in pairs(mobile) do
-		b.Visible = touchUI and not inEnding and (playing or name == "Menu" or name == "ShiftLock")
+		b.Visible = touchUI and not inEnding and player:GetAttribute("Cutscene") ~= true and (playing or name == "Menu" or name == "ShiftLock")
 	end
 	if playing then
 		if not ambForest.IsPlaying then
@@ -2090,7 +2090,7 @@ RunService.RenderStepped:Connect(function(dt)
 			t.frame.BackgroundColor3 = aimed and WARM or Color3.new(1, 1, 1)
 		end
 		dot.BackgroundColor3 = aimed and WARM or Color3.new(1, 1, 1)
-		crosshair.Visible = not openMenuName and not inEnding and (not playing or st == "active" or st == "holding")
+		crosshair.Visible = not openMenuName and not inEnding and player:GetAttribute("Cutscene") ~= true and (not playing or st == "active" or st == "holding")
 	end
 
 	-- local flashlight: held in the right hand, follows the camera with a little sway; aim up, down, anywhere
@@ -2100,7 +2100,7 @@ RunService.RenderStepped:Connect(function(dt)
 	else
 		flashOn = lobbyFlash -- v0.9.3: torch in hand from the very first second of the lobby
 	end
-	local showVM = not inEnding and settings.gfx ~= "off"
+	local showVM = not inEnding and settings.gfx ~= "off" and player:GetAttribute("Cutscene") ~= true
 	if showVM then
 		local camCF = camera.CFrame
 		local delta = lastCamCF:ToObjectSpace(camCF)

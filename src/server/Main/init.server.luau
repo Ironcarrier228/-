@@ -1081,19 +1081,32 @@ local function startMatch(team)
 		end
 		syncPS(p, ps)
 		setPose(p, "stand")
-		R.Intro:FireClient(p, ps.class)
 		local prof = profiles[p]
 		if prof then
 			prof.data.lastClass = ps.class
 		end
 	end
 	-- v0.9.4: match-start cutscene — the team rides the crash intro into the forest;
-	-- with Config.Intro.Enabled = false everyone is placed immediately instead
+	-- the class/text intro (R.Intro) is delivered when they wake up there.
+	-- With Config.Intro.Enabled = false everyone is placed immediately instead.
+	local function fireTextIntro(p)
+		local ps = m.players[p]
+		if ps then
+			R.Intro:FireClient(p, ps.class)
+		end
+	end
 	if Config.Intro and Config.Intro.Enabled then
-		IntroCut.play({ map = map, R = R, team = team, placeInForest = placeInForest })
+		IntroCut.play({
+			map = map,
+			R = R,
+			team = team,
+			placeInForest = placeInForest,
+			onAwake = fireTextIntro,
+		})
 	else
 		for i, p in ipairs(team) do
 			placeInForest(p, i)
+			fireTextIntro(p)
 		end
 	end
 	task.delay(12, function()

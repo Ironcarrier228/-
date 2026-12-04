@@ -280,6 +280,36 @@ local playSlipAnims
 local cutShake = 0
 local cutFade = false
 local cutFadeFrame
+-- v0.9.4: while the server runs the intro (player attribute "Cutscene"), the view
+-- leaves first person and rides a scriptable chase cam behind BB_IntroCar, so the
+-- explosion, the boarding and the monster chase are actually watchable. Restored
+-- to first person when the attribute clears (the survivors wake up in the forest).
+local cutCamWanted = false
+local cutCamActive = false
+player:GetAttributeChangedSignal("Cutscene"):Connect(function()
+	cutCamWanted = player:GetAttribute("Cutscene") == true
+	if not cutCamWanted and cutCamActive then
+		cutCamActive = false
+		camera.CameraType = Enum.CameraType.Custom
+		player.CameraMode = Enum.CameraMode.LockFirstPerson
+	end
+end)
+local function updateCutCam(dt)
+	if not cutCamWanted then
+		return
+	end
+	local car = workspace:FindFirstChild("BB_IntroCar")
+	if not car then
+		return
+	end
+	if not cutCamActive then
+		cutCamActive = true
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
+	-- the car's front faces local -Z: sit above and behind, looking where it drives
+	local chase = car.CFrame * CFrame.new(0, 8, 18)
+	camera.CFrame = camera.CFrame:Lerp(chase, math.min(1, dt * 3.5))
+end
 local function ensureCutFade()
 	if cutFadeFrame and cutFadeFrame.Parent then
 		return cutFadeFrame
@@ -640,6 +670,8 @@ end)
 local lastSwayUpdate = 0
 RunService.RenderStepped:Connect(function(dt)
 	local t = os.clock()
+	-- v0.9.4: cutscene chase cam first, so everything below (shake, slip) stacks on top
+	updateCutCam(dt)
 	-- ease the rain intensity toward the server target (smooth on every client)
 	if math.abs(weather.target - weather.intensity) > 0.005 then
 		weather.intensity += (weather.target - weather.intensity) * math.min(1, dt * 0.35)
