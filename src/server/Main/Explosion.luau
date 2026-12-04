@@ -174,7 +174,8 @@ function Explosion.explode(ctx, pos, opts)
 			Color = ColorSequence.new(Color3.fromRGB(255, 226, 140), Color3.fromRGB(255, 120, 40)),
 			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.1) }),
 			Lifetime = NumberRange.new(0.25, 0.85),
-			Speed = NumberRange.new(18, 48) * power,
+			-- NumberRange is not arithmetic in Luau: scale the bounds, not the range
+			Speed = NumberRange.new(18 * power, 48 * power),
 			SpreadAngle = Vector2.new(180, 180),
 			Acceleration = Vector3.new(0, -34, 0),
 			Rate = 420,

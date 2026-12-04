@@ -380,13 +380,12 @@ local function updateCutCam(dt)
 				-- (no per-frame rig writes — the weld is server-side and physics-owned)
 				setCharHidden(true)
 				cutCamBlend = math.min(1, cutCamBlend + dt * 0.9)
-				-- vibration: the engine shakes the cabin; it grows with speed
+				-- vibration: the engine shakes the cabin; it grows with speed.
+				-- CFrame-only math: Vector3 * CFrame is not a CFrame product, so the
+				-- eye offset is built as CFrame.new(seatPos) * jitter (Lerp wants CFrame)
 				local vib = 0.018 + math.clamp(car:GetAttribute("Speed") or 0, 0, 60) / 60 * 0.02
-				local eye = chassis.CFrame * (seatPos * CFrame.new(
-					(math.random() - 0.5) * vib,
-					(math.random() - 0.5) * vib,
-					0
-				))
+				local eye = chassis.CFrame * CFrame.new(seatPos)
+					* CFrame.new((math.random() - 0.5) * vib, (math.random() - 0.5) * vib, 0)
 				camera.CFrame = camera.CFrame:Lerp(eye, cutCamBlend)
 				return
 			end

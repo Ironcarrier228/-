@@ -2541,21 +2541,6 @@ function MapBuilder.build()
 		map.introCrash = Vector3.new(44, 0, 106)
 		map.introRoadA = RA
 		map.introRoadB = RB
-		-- validation: every waypoint needs solid ground under it (warn here; IntroCut
-		-- aborts the cinematic itself if a spawn point is ever unusable)
-		local rayV = RaycastParams.new()
-		rayV.FilterType = Enum.RaycastFilterType.Include
-		rayV.FilterDescendantsInstances = { terrain }
-		local bad = 0
-		for _, q in ipairs(pts) do
-			local hit = workspace:Raycast(Vector3.new(q.X, 60, q.Z), Vector3.new(0, -140, 0), rayV)
-			if not hit or hit.Position.Y < -6 or hit.Position.Y > 30 then
-				bad += 1
-			end
-		end
-		if bad > 0 then
-			warn(("[BlackBor] intro road: %d waypoint(s) without solid ground"):format(bad))
-		end
 	end
 
 	-- ===== Forest: trees avoiding trails and zones =====
@@ -2925,6 +2910,26 @@ function MapBuilder.build()
 					sa.Parent = d
 				end
 			end
+		end
+	end
+
+	-- v0.9.5.1: intro-road validation runs HERE, at the very end of build(), so every
+	-- terrain fill (plaza, lobby, fields, causeway, skirts) is in place first; running
+	-- it mid-build produced false "no solid ground" warnings. IntroCut re-validates at
+	-- play time and aborts the cinematic if a spawn point is ever unusable.
+	if map.introRoute then
+		local rayV = RaycastParams.new()
+		rayV.FilterType = Enum.RaycastFilterType.Include
+		rayV.FilterDescendantsInstances = { terrain }
+		local bad = 0
+		for _, q in ipairs(map.introRoute) do
+			local hit = workspace:Raycast(Vector3.new(q.X, 60, q.Z), Vector3.new(0, -140, 0), rayV)
+			if not hit or hit.Position.Y < -6 or hit.Position.Y > 30 then
+				bad += 1
+			end
+		end
+		if bad > 0 then
+			warn(("[BlackBor] intro road: %d waypoint(s) without solid ground"):format(bad))
 		end
 	end
 
