@@ -2735,7 +2735,7 @@ function MapBuilder.build()
 	-- v0.9: optional PBR pass. Config.Textures пуст по умолчанию — тогда проход ничего не
 	-- делает. Как только в Config.Textures появятся ID ваших текстур (см. ASSETS.md),
 	-- подходящим деталям добавятся SurfaceAppearance (Color/Normal/Roughness/Metalness).
-	local texConf = Config.Textures
+	local texConf = Config.Textures or {} -- защита от устаревшего Config без v0.9-блока
 	if next(texConf) ~= nil then
 		local skipNames = { GrassTuft = true, FarRidge = true, DoorHinge = true }
 		for _, d in ipairs(root:GetDescendants()) do

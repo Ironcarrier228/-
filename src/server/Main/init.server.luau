@@ -12,6 +12,11 @@ local HttpService = game:GetService("HttpService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local _Audio = require(Shared:WaitForChild("Audio"))
+-- диагностика рассинхрона: если Rojo/git отдали старый Config без v0.9-блока,
+-- MapBuilder упадёт с непонятной ошибкой — говорим об этом прямо
+if Config.Doors == nil or Config.Slip == nil or Config.Textures == nil then
+	warn("[BlackBor] Config УСТАРЕЛ (нет v0.9-блока Doors/Slip/Textures). Сделай git pull + перезапусти rojo serve / переподключи Rojo в Studio — иначе карта не соберётся.")
+end
 local DataService = require(script:WaitForChild("DataService"))
 local MapBuilder = require(script:WaitForChild("MapBuilder"))
 local Threat = require(script:WaitForChild("Threat"))
