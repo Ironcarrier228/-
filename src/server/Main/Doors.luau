@@ -14,7 +14,8 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local CollisionGroupService = game:GetService("CollisionGroupService")
+-- NOTE: Roblox has no CollisionGroup instances/services/enums — debris simply uses
+-- default collisions (chips are small and short-lived, so chip-on-chip contact is fine).
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -70,7 +71,16 @@ local function woodChipsBurst(door)
 	pe.Enabled = false
 	pe.LightEmission = 0
 	pe.Parent = door
-	pe:EmitCount(D.ChipCount + 3)
+	-- one-shot burst without EmitCount (ParticleEmitter has no such method — calling it
+	-- would error): spike Rate briefly, then silence the emitter
+	pe.Rate = (D.ChipCount + 3) * 8
+	pe.Enabled = true
+	task.delay(0.15, function()
+		if pe.Parent then
+			pe.Rate = 0
+			pe.Enabled = false
+		end
+	end)
 	task.delay(1.5, function()
 		if pe.Parent then
 			pe:Destroy()
@@ -94,7 +104,6 @@ local function spawnChips(pos, count)
 		c.Color = Color3.fromRGB(96, 72, 50)
 		c.Material = Enum.Material.Wood
 		c.CanCollide = true
-		c.CollisionGroup = "BBDebris"
 		c.Parent = chipFolder
 		c.AssemblyLinearVelocity = Vector3.new((math.random() - 0.5) * 14, 6 + math.random() * 8, (math.random() - 0.5) * 14)
 		c.AssemblyAngularVelocity = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 12
@@ -213,7 +222,6 @@ local function breakDoor(st, player, fromPos)
 	local door = st.door
 	door.Anchored = false
 	door.CanCollide = true
-	door.CollisionGroup = "BBDebris"
 	local away = door.Position - fromPos
 	away = Vector3.new(away.X, 0, away.Z)
 	away = away.Magnitude > 0.5 and away.Unit or Vector3.new(0, 0, -1)
@@ -291,13 +299,6 @@ function Doors.start(map)
 	if not map or not map.root then
 		return
 	end
-	-- debris collision group: collides with the world and players, never with other debris
-	if not CollisionGroupService:FindFirstChild("BBDebris") then
-		local cg = Instance.new("CollisionGroup")
-		cg.Name = "BBDebris"
-		cg.CollisionGroup = { Enum.CollisionGroup.Default, Enum.CollisionGroup.Players }
-		cg.Parent = CollisionGroupService
-	end
 	chipFolder = Instance.new("Folder")
 	chipFolder.Name = "DoorDebris"
 	chipFolder.Parent = map.root
@@ -361,7 +362,6 @@ function Doors.reset()
 		if st.door.Parent then
 			st.door.Anchored = true
 			st.door.CanCollide = true
-			st.door.CollisionGroup = "Default"
 			st.door.AssemblyLinearVelocity = Vector3.zero
 			st.door.AssemblyAngularVelocity = Vector3.zero
 			if st.prompt and st.prompt.Parent then

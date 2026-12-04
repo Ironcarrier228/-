@@ -629,7 +629,7 @@ end)
 -- hit reaction anims (no-op without configured IDs)
 fx.OnClientEvent:Connect(function(kind)
 	if kind == "hit" then
-		playVariant("hitReact", Enum.AnimationPriority.Action1)
+		playVariant("hitReact", Enum.AnimationPriority.Action4)
 	end
 end)
 

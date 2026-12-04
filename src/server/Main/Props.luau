@@ -88,7 +88,7 @@ local function makeProp(kindName, pos, homeCF)
 	part.CanCollide = true
 	part.Anchored = false
 	part.Parent = propsFolder
-	part:SetPhysicalProperties(PhysicalProperties.new(k.density, k.friction, 0.08, 1, 1))
+	part.CustomPhysicalProperties = PhysicalProperties.new(k.density, k.friction, 0.08, 1, 1)
 
 	local entry = { part = part, homeCF = homeCF, still = 0, lastOwner = nil }
 	table.insert(props, entry)
