@@ -74,17 +74,21 @@ Researched ID из Creator Store всё равно собраны в §5 — и�
   (вестибюльный пол, колонны), Cobblestone (ступени), Brick (подиум печи, труба, плантеры),
   Concrete/Plaster (стены), Fabric ((обивка, занавески, ковро), Metal/CorrodedMetal (крыша,
   мачта, фонари), Neon (лампы), Glass (окна), DiamondPlate (локеры).
-- **Config.Textures теперь заполнен** официальными ID текстур материалов из документации
+- **Config.Textures — справочник ID** официальных текстур материалов из документации
   Roblox (create.roblox.com/docs/parts/materials):
   - Wood: Color `9920625290`, Normal `9439641376`, Roughness `9439648605`
   - WoodPlanks: Color `9920626778`, Normal `9439650689`, Roughness `9439658127`
   - Concrete: Color `9920484153`, Normal `9466554006`, Roughness `9466554186`
 
-  Проход в `MapBuilder.reset()` вешает SurfaceAppearance на все Wood/WoodPlanks/Concrete-детали
-  (пропуская GrassTuft/FarRidge/DoorHinge). Если ID не загрузятся или вид не устроит —
-  `Config.Textures = {}`, и карта откатится к чистым материалам (никаких ошибок).
-- Свои PBR-наборы (загруженные в игру ассеты) добавляются в `Config.Textures` по имени
-  `Enum.Material` — см. пример в Config.luau.
+  **v0.9.7: PBR нельзя навешивать из кода.** Свойства `SurfaceAppearance`
+  (`ColorMap`/`NormalMap`/`RoughnessMap`/`MetalnessMap`) защищены PluginSecurity —
+  рантайм-скрипт не имеет права их писать (`The current thread cannot write
+  'ColorMap' (lacking capability Plugin)`); именно этим проход в MapBuilder убивал
+  MAP BUILD. Проход удалён; карта строится на чистых `Enum.Material` без ошибок.
+  Чтобы получить PBR: в Studio вручную добавьте `SurfaceAppearance` с этими картами
+  на нужные детали (design time) или клонируйте готовые экземпляры из места.
+- Свои PBR-наборы (загруженные в игру ассеты) — тем же путём: ID перечислены в
+  `Config.Textures` как справка, применяются в Studio, а не скриптом.
 
 ---
 
@@ -94,7 +98,7 @@ Researched ID из Creator Store всё равно собраны в §5 — и�
 
 | Ассет | ID / ссылка | Автор | Лицензия | Как использовать |
 |---|---|---|---|---|
-| Официальные PBR-тектуры материалов (Concrete/Wood/WoodPlanks) | см. §4; docs: https://create.roblox.com/docs/parts/materials | Roblox (официально) | Встроены/публичны — используются через `Config.Textures` | Уже подключено в коде |
+| Официальные PBR-тектуры материалов (Concrete/Wood/WoodPlanks) | см. §4; docs: https://create.roblox.com/docs/parts/materials | Roblox (официально) | ID — справка в `Config.Textures` | Только design time (Studio): runtime-запись заблокирована движком (v0.9.7) |
 | House Furniture Props (500+ проп-пак, меблировка) | https://create.roblox.com/store/asset/105426918396742 | TrippingDawg (BigLeaugesDev) | Бесплатно, Creator Store; по словам автора — только меши, без скриптов/VFX (devforum-тред ниже) | Опционально: вставить в Studio, заменить процедурные диваны/столы, проверить на скрипты |
 | Summer Camp Props (кемпинг/рейнджер-атмосфера) | https://create.roblox.com/store/asset/114373781779863 | TrippingDawg | Бесплатно, Creator Store; меши без скриптов | Опционально: декор крыльца/площади |
 | Тред-анонс паков (23 бесплатных набора) | https://devforum.roblox.com/t/free-23-themed-asset-packs-500-props/5005552 | TrippingDawg | — | Источник ссылок и подтверждение «no scripts/AI» |
@@ -202,7 +206,8 @@ rojo-сборка проходит; геометрия новых зон про�
 8. Промпты: Shop (прилавок), Talk (Oleg); спавн на площади у крыльца; респавн из матча.
 9. Output: нет `[BlackBor]` warn-строк (включая intro-road validation — она теперь в конце
    build(), после всех засыпок).
-10. Если PBR-тексты (§4) не загрузились/не нравятся — `Config.Textures = {}`.
+10. PBR (§4) — только вручную в Studio: рантайм-скрипт не может писать Texture-свойства
+    `SurfaceAppearance` (PluginSecurity), проход в коде удалён в v0.9.7.
 11. Если что-то «появляется на глазах» при стриминге — `Config.StreamingEnabled = false`.
 
 Будущие улучшения (вне этой задачи): CollisionGroups (отдельный регресс-тест), импорты

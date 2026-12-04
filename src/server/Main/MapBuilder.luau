@@ -3450,35 +3450,14 @@ function MapBuilder.build()
 	map.tracks = folder("Tracks", root)
 	map.markers = folder("Markers", root)
 
-	-- v0.9: optional PBR pass. Config.Textures пуст по умолчанию — тогда проход ничего не
-	-- делает. Как только в Config.Textures появятся ID ваших текстур (см. ASSETS.md),
-	-- подходящим деталям добавятся SurfaceAppearance (Color/Normal/Roughness/Metalness).
-	local texConf = Config.Textures or {} -- защита от устаревшего Config без v0.9-блока
-	if next(texConf) ~= nil then
-		local skipNames = { GrassTuft = true, FarRidge = true, DoorHinge = true }
-		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("BasePart") and not skipNames[d.Name] and d.Transparency < 1 then
-				local tc = texConf[d.Material.Name]
-				if tc then
-					local sa = Instance.new("SurfaceAppearance")
-					sa.Name = "BB_Texture"
-					if type(tc.Color) == "string" and tc.Color ~= "" then
-						sa.ColorMap = tc.Color
-					end
-					if type(tc.Normal) == "string" and tc.Normal ~= "" then
-						sa.NormalMap = tc.Normal
-					end
-					if type(tc.Roughness) == "string" and tc.Roughness ~= "" then
-						sa.RoughnessMap = tc.Roughness
-					end
-					if type(tc.Metalness) == "string" and tc.Metalness ~= "" then
-						sa.MetalnessMap = tc.Metalness
-					end
-					sa.Parent = d
-				end
-			end
-		end
-	end
+	-- v0.9.7: the PBR pass that used to live here is GONE on purpose. Roblox locks
+	-- SurfaceAppearance texture maps (ColorMap/NormalMap/RoughnessMap/MetalnessMap)
+	-- to Plugin security — no runtime script may write them, and the attempt threw
+	-- "The current thread cannot write 'ColorMap' (lacking capability Plugin)" which
+	-- is exactly how MAP BUILD used to die while iterating Config.Textures. PBR
+	-- textures must be authored in Studio at design time (place SurfaceAppearance
+	-- objects on parts, or clone pre-made ones from the place); Config.Textures
+	-- remains as the ID reference list for that workflow (see LOBBY_ASSETS.md §4).
 
 	-- v0.9.5.1: intro-road validation runs HERE, at the very end of build(), so every
 	-- terrain fill (plaza, lobby, fields, causeway, skirts) is in place first; running

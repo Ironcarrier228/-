@@ -1975,17 +1975,64 @@ local SHOTS = {
 	dawn = { CFrame.lookAt(Vector3.new(210, 50, -100), Vector3.new(0, 0, 0)), CFrame.lookAt(Vector3.new(210, 80, -60), Vector3.new(0, 0, 100)) },
 }
 
--- v0.9.7: evacuation-ride camera state (the per-frame block below drives it):
--- a stable chase view locked to the car body replaces the default follow
--- camera, which used to collide with the opaque hull and shove itself into
--- the rider's face ("the camera suddenly zooms in after seating").
-local carCamActive = false
-local carCamBlend = 0
-local carBodyRef = nil
+-- v0.9.7: evacuation-ride camera state + logic. Stored on U (the helper table
+-- from v0.8) instead of fresh top-level locals: this script's main chunk sits
+-- right at Roblox's 200-local-register limit — adding three top-level locals in
+-- v0.9.7 is what made the compiler die on `riseTiles` ("Out of local registers
+-- ... exceeded limit 200"). Fields on U cost zero main-chunk registers.
+U.carCam = { active = false, blend = 0, body = nil }
+
+-- The ride camera as its own function, so the per-frame handler stays lean:
+-- while the local player is seated, a scriptable view above/behind the roof
+-- follows the car (never clips geometry, FOV pinned at 70); on exit it blends
+-- back to the character over ~0.7 s before handing the camera over.
+function U.updateCarCam(dt, playing, st, root, hum)
+	local carCam = U.carCam
+	local seatedNow = playing and st == "boarded" and not inEnding
+	if seatedNow then
+		if not (carCam.body and carCam.body.Parent) then
+			local mapF = workspace:FindFirstChild("Map")
+			local carM = mapF and mapF:FindFirstChild("PatrolCar")
+			carCam.body = carM and carM.PrimaryPart
+		end
+		local body = carCam.body
+		if body and body.Parent then
+			if not carCam.active then
+				carCam.active = true
+				carCam.blend = 0
+				camera.CameraType = Enum.CameraType.Scriptable
+			end
+			local desired = CFrame.lookAt(
+				(body.CFrame * CFrame.new(0, 5.6, -11)).Position,
+				(body.CFrame * CFrame.new(0, 2.2, 9)).Position
+			)
+			camera.CFrame = camera.CFrame:Lerp(desired, math.min(1, dt * 4.5))
+			if camera.FieldOfView ~= 70 then
+				camera.FieldOfView += (70 - camera.FieldOfView) * math.min(1, dt * 6)
+			end
+		end
+	elseif carCam.active then
+		carCam.blend += dt
+		if root and root.Parent and carCam.blend < 0.7 then
+			local back = CFrame.lookAt(
+				(root.CFrame * CFrame.new(0, 2.4, 7.5)).Position,
+				root.Position + Vector3.new(0, 1.4, 0)
+			)
+			camera.CFrame = camera.CFrame:Lerp(back, math.min(1, dt * 7))
+		else
+			carCam.active = false
+			carCam.body = nil
+			camera.CameraType = Enum.CameraType.Custom
+			if hum then
+				camera.CameraSubject = hum
+			end
+		end
+	end
+end
 
 R.Ending.OnClientEvent:Connect(function(d)
 	inEnding = true
-	carCamActive = false -- the ride camera must not fight the ending shot
+	U.carCam.active = false -- the ride camera must not fight the ending shot
 	closeMenus()
 	hud.Visible = false
 	heartbeat:Stop()
@@ -2061,53 +2108,8 @@ RunService.RenderStepped:Connect(function(dt)
 	local playing = inMatch()
 	local active = st == "active" or st == "holding"
 
-	-- v0.9.7: evacuation-ride camera — a stable chase view locked to the car
-	-- body. The old behaviour (default follow camera on a welded rider) pushed
-	-- itself through the opaque hull and "zoomed" into the character's face.
-	-- This view sits above and behind the roof: it never clips geometry, never
-	-- changes FOV, and follows the car; on exit it blends back to the character
-	-- over ~0.7 s before handing the camera over.
-	local seatedNow = playing and st == "boarded" and not inEnding
-	if seatedNow then
-		if not (carBodyRef and carBodyRef.Parent) then
-			local mapF = workspace:FindFirstChild("Map")
-			local carM = mapF and mapF:FindFirstChild("PatrolCar")
-			carBodyRef = carM and carM.PrimaryPart
-		end
-		local body = carBodyRef
-		if body and body.Parent then
-			if not carCamActive then
-				carCamActive = true
-				carCamBlend = 0
-				camera.CameraType = Enum.CameraType.Scriptable
-			end
-			local desired = CFrame.lookAt(
-				(body.CFrame * CFrame.new(0, 5.6, -11)).Position,
-				(body.CFrame * CFrame.new(0, 2.2, 9)).Position
-			)
-			camera.CFrame = camera.CFrame:Lerp(desired, math.min(1, dt * 4.5))
-			if camera.FieldOfView ~= 70 then
-				camera.FieldOfView += (70 - camera.FieldOfView) * math.min(1, dt * 6)
-			end
-		end
-	elseif carCamActive then
-		carCamBlend += dt
-		local root2 = root
-		if root2 and root2.Parent and carCamBlend < 0.7 then
-			local back = CFrame.lookAt(
-				(root2.CFrame * CFrame.new(0, 2.4, 7.5)).Position,
-				root2.Position + Vector3.new(0, 1.4, 0)
-			)
-			camera.CFrame = camera.CFrame:Lerp(back, math.min(1, dt * 7))
-		else
-			carCamActive = false
-			carBodyRef = nil
-			camera.CameraType = Enum.CameraType.Custom
-			if hum then
-				camera.CameraSubject = hum
-			end
-		end
-	end
+	-- v0.9.7: ride camera (state + logic on U, see U.carCam / U.updateCarCam)
+	U.updateCarCam(dt, playing, st, root, hum)
 
 	-- mode switching
 	lobbyUI.Visible = not playing and not inEnding
@@ -2591,6 +2593,8 @@ do
 	end)
 
 	-- ---------- camera lean: tilt into strafes, a small sway while running ----------
+	-- (IIFE: keeps `roll` out of the main chunk's 200-local register budget)
+	;(function()
 	local roll = 0
 	RunService:BindToRenderStep("BB_CamLean", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local character = player.Character
@@ -2611,6 +2615,7 @@ do
 			camera.CFrame = camera.CFrame * CFrame.Angles(0, 0, roll)
 		end
 	end)
+	end)()
 
 	-- ---------- animation speed follows the pose (sneaky crouch walk, faster sprint) ----------
 	task.spawn(function()
@@ -2634,6 +2639,8 @@ do
 	end)
 
 	-- ---------- tall grass sways in the wind and bends away from players ----------
+	-- (IIFE: keeps clumps/near/acc out of the main chunk's register budget)
+	;(function()
 	local clumps = {}   -- model -> base pivot
 	local near = {}
 	task.spawn(function()
@@ -2688,8 +2695,11 @@ do
 			end
 		end
 	end)
+	end)()
 
 	-- ---------- menu tiles rise in once the title screen is gone ----------
+	-- (IIFE: riseTiles leaves the main chunk's register budget entirely)
+	;(function()
 	local function riseTiles()
 		local tiles = lobbyUI:FindFirstChild("MainMenu") and lobbyUI.MainMenu:FindFirstChild("Tiles")
 		if not tiles then
@@ -2704,4 +2714,5 @@ do
 	else
 		player:GetAttributeChangedSignal("IntroDone"):Connect(riseTiles)
 	end
+	end)()
 end
