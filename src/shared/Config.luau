@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.9.7.5"
+Config.Version = "0.9.7.6"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 

@@ -1099,6 +1099,10 @@ local function startMatch(team)
 		threat = Threat.new(), threatTier = 0, jamUntil = 0,
 		falseTrust = 0, fake = nil, nextFake = now() + 360, lastCall = nil,
 		events = {}, eventsDone = {}, boarded = {}, seatOf = {}, holderId = nil,
+		-- v0.9.7.6: the evacuation scenario runs as an explicit state machine —
+		-- idle -> arriving -> stopped -> entering -> driving -> arrived -> exiting -> done.
+		-- Every transition prints a [CAR] line with the time since the tower signal.
+		carState = "idle", carSignalAt = nil, fullBoardAt = nil,
 		dirty = true,
 	}
 	match = m
@@ -1355,15 +1359,56 @@ local function exitAllRiders(m)
 	end
 end
 
+-- v0.9.7.6: [CAR] timing diagnostics. Every stage of the evacuation prints one
+-- line with the elapsed time since the tower signal, so a stall shows up in
+-- Output as a missing line instead of a silently standing car.
+local function carLog(stage, detail)
+	local m = match
+	local line = "[CAR] " .. stage
+	if detail then
+		line = line .. " | " .. detail
+	end
+	if m and m.carSignalAt then
+		line = line .. (" | +%0.1fs since signal"):format(now() - m.carSignalAt)
+	end
+	print(line)
+end
+
+-- the ending choice used to live inline at the end of departCar; extracted so a
+-- crashed drive can still reach the ending instead of stranding the match
+local function evacEnding(m)
+	if m.wrongEvac then
+		endMatch("wrongvoice")
+	elseif m.holderId and not m.gateElectric then
+		local holder = Players:GetPlayerByUserId(m.holderId)
+		endMatch("onestays", { holderName = holder and holder.DisplayName or "Someone" })
+	else
+		endMatch("signal")
+	end
+end
+
 local function departCar()
 	local m = match
 	if not m or m.departing then
 		return
 	end
 	m.departing = true
+	m.carState = "driving"
+	carLog("Driving started", "leaving the gate")
 	map.prompts.car.Enabled = false
 	notifyTeam("The car is moving! Hold on!", "good")
 	local body = map.car.PrimaryPart
+	if not (body and body.Parent) then
+		-- v0.9.7.6: no car to drive — never strand the match in "departing"
+		warn("[CAR] departure failed: the car has no PrimaryPart — jumping to the ending")
+		m.carState = "done"
+		task.delay(0.1, function()
+			if not m.ended then
+				evacEnding(m)
+			end
+		end)
+		return
+	end
 	-- v0.9.5: drive the real surface instead of one straight tween: sample the
 	-- ground every 16 studs so the car climbs the hill belt and never floats or
 	-- sinks; the wheels spin at the matching rate on their (now horizontal) axles.
@@ -1402,60 +1447,71 @@ local function departCar()
 			end
 		end
 	end)
-	for i = 2, #pts do
-		if m.ended or not body.Parent then
-			break
+	-- v0.9.7.6: the drive + unload runs inside a pcall — if anything throws
+	-- mid-scene the match still reaches its ending instead of a car that stands
+	-- at the gate forever with m.departing already set.
+	local driveT0 = now()
+	local okDrive, driveErr = pcall(function()
+		for i = 2, #pts do
+			if m.ended or not body.Parent then
+				break
+			end
+			local dur = 7 / (#pts - 1)
+			-- v0.9.7: brake into the halt — accelerate out of the first segment,
+			-- cruise through the middle, decelerate into the last, so the car
+			-- actually comes to a stop instead of crawling off the last point
+			local style, dirn = Enum.EasingStyle.Linear, Enum.EasingDirection.Out
+			if i == 2 then
+				style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.In
+			elseif i == #pts then
+				style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.Out
+			end
+			TweenService:Create(body, TweenInfo.new(dur, style, dirn), { CFrame = pts[i] }):Play()
+			task.wait(dur)
+			if not body.Parent then
+				break
+			end
 		end
-		local dur = 7 / (#pts - 1)
-		-- v0.9.7: brake into the halt — accelerate out of the first segment,
-		-- cruise through the middle, decelerate into the last, so the car
-		-- actually comes to a stop instead of crawling off the last point
-		local style, dirn = Enum.EasingStyle.Linear, Enum.EasingDirection.Out
-		if i == 2 then
-			style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.In
-		elseif i == #pts then
-			style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.Out
+		-- settle: rebuild the wheel welds fresh at their final pose, then let physics own them
+		for _, w in ipairs(wheels) do
+			if w.weld and w.weld.Parent then
+				w.weld:Destroy()
+			end
+			if w.part.Parent and body.Parent then
+				local nw = Instance.new("WeldConstraint")
+				nw.Part0 = body
+				nw.Part1 = w.part
+				nw.Parent = w.part
+			end
+			w.part.Anchored = false
 		end
-		TweenService:Create(body, TweenInfo.new(dur, style, dirn), { CFrame = pts[i] }):Play()
-		task.wait(dur)
-		if not body.Parent then
-			break
+		-- v0.9.7: the ride ends at a halt. Everyone steps out next to their door,
+		-- the engine cuts, and only then does the ending play.
+		if not m.ended and body.Parent then
+			m.carState = "arrived"
+			carLog("Destination reached", ("~160 studs in %.1fs"):format(now() - driveT0))
+			notifyTeam("We made it. Everyone out — quickly.", "good")
+			task.wait(0.4)
+			local riders = 0
+			for _ in pairs(m.boarded) do
+				riders += 1
+			end
+			m.carState = "exiting"
+			carLog("Player exiting", riders .. " rider(s), 0.22 s stagger")
+			exitAllRiders(m)
+			map.carEngine:Stop()
 		end
+	end)
+	if not okDrive then
+		warn("[CAR] drive/unload failed: " .. tostring(driveErr) .. " — recovering straight to the ending")
 	end
-	-- settle: rebuild the wheel welds fresh at their final pose, then let physics own them
-	for _, w in ipairs(wheels) do
-		if w.weld and w.weld.Parent then
-			w.weld:Destroy()
-		end
-		if w.part.Parent and body.Parent then
-			local nw = Instance.new("WeldConstraint")
-			nw.Part0 = body
-			nw.Part1 = w.part
-			nw.Parent = w.part
-		end
-		w.part.Anchored = false
-	end
-	-- v0.9.7: the ride ends at a halt. Everyone steps out next to their door,
-	-- the engine cuts, and only then does the ending play. (The old code fired
-	-- the ending 5 s after a car that kept rolling past the destination.)
-	if not m.ended and body.Parent then
-		notifyTeam("We made it. Everyone out — quickly.", "good")
-		task.wait(0.4)
-		exitAllRiders(m)
-		map.carEngine:Stop()
-	end
+	m.carState = "done"
+	carLog("Sequence completed")
 	task.delay(0.9, function()
 		if m.ended then
 			return
 		end
-		if m.wrongEvac then
-			endMatch("wrongvoice")
-		elseif m.holderId and not m.gateElectric then
-			local holder = Players:GetPlayerByUserId(m.holderId)
-			endMatch("onestays", { holderName = holder and holder.DisplayName or "Someone" })
-		else
-			endMatch("signal")
-		end
+		evacEnding(m)
 	end)
 end
 
@@ -1687,6 +1743,10 @@ handlers.towerPanel = function(player, ps, prompt)
 		return
 	end
 	m.signalSent = true
+	-- v0.9.7.6: explicit scenario states + [CAR] timing (see carLog)
+	m.carState = "arriving"
+	m.carSignalAt = now()
+	carLog("Signal sent", "the car is 10 s out")
 	prompt.Enabled = false
 	-- v0.9.5: the engine starts the moment the car pulls up
 	map.carEngine:SetAttribute("Running", true)
@@ -1694,15 +1754,16 @@ handlers.towerPanel = function(player, ps, prompt)
 	threatEvent("towerSignal", prompt.Parent.Position)
 	notifyTeam("Signal sent! The siren carries across the forest — it is coming to the tower.", "warn")
 	task.delay(10, function()
-		if match ~= m or m.ended then
-			return
+		if match ~= m or m.ended or m.carState ~= "arriving" then
+			return -- match over, or the arrival already ran: never fire twice
 		end
 		m.carArrived = true
+		m.carState = "stopped"
 		if m.falseTrust >= Config.FakeTrustToTrap then
 			m.wrongEvac = true
-			radioAll(Config.RadioEvacFake, "fake")
+			pcall(radioAll, Config.RadioEvacFake, "fake") -- a radio failure must not block the scene
 		else
-			radioAll(Config.RadioEvac, "real")
+			pcall(radioAll, Config.RadioEvac, "real")
 		end
 		map.carEngine:Play()
 		for _, d in ipairs(map.car:GetDescendants()) do
@@ -1719,6 +1780,13 @@ handlers.towerPanel = function(player, ps, prompt)
 		map.prompts.car:SetAttribute("HoldKey", "car")
 		map.prompts.car.HoldDuration = Config.BaseHold.car
 		notifyTeam("The evacuation car is here — hold E at the door for a second and a half to get in.", "good")
+		if not m.gateOpen then
+			-- v0.9.7.6: the car waits BEHIND the closed gate (z=300 vs the car at
+			-- z=330) — without this the team sees a standing car and zero feedback,
+			-- which read as "the car arrives and just sits there"
+			notifyTeam("The gate is closed — hold the winch, or power the swamp relay and use the gate panel, to reach the car.", "warn")
+		end
+		carLog("Arrival completed", "prompt live at the door — hold E 1.5 s to board")
 		markDirty()
 	end)
 	markDirty()
@@ -1826,6 +1894,10 @@ end
 
 handlers.car = function(player, ps, prompt)
 	local m = match
+	if m.carState == "arriving" then
+		notify(player, "The car is still on its way — it will be at the gate in a moment.", "info")
+		return
+	end
 	if not m.carArrived then
 		notify(player, "The engine is cold — the car waits at the gate until someone sends a signal from the watchtower. Then it takes the whole team out.", "info")
 		return
@@ -1835,7 +1907,9 @@ handlers.car = function(player, ps, prompt)
 		return
 	end
 	if not m.gateOpen then
-		notify(player, "The gate is closed.", "warn")
+		-- v0.9.7.6: say HOW to open it — a closed gate here used to read as
+		-- "the car just stands there", which is exactly what testers reported
+		notify(player, "The gate is closed — hold the winch to open it (you must keep holding), or power the relay panel at the booth first.", "warn")
 		return
 	end
 	if ps.status ~= "active" then
@@ -1854,6 +1928,8 @@ handlers.car = function(player, ps, prompt)
 	m.seatOf[player] = seat
 	ps.status = "boarding" -- actions lock while the climb-in plays
 	ps.boardedAt = now() -- watchdog anchor: a stuck climb-in must not lock the team out
+	m.carState = "entering"
+	carLog("Player entering", player.DisplayName .. " -> seat " .. (seatIndex + 1) .. ", ~2 s climb-in, 6 s hard deadline")
 	setFlash(player, ps, false)
 	syncPS(player, ps)
 	notifyTeam(player.DisplayName .. " is getting in the car.", "good")
@@ -1910,6 +1986,9 @@ handlers.car = function(player, ps, prompt)
 				return
 			end
 			finished = true
+			if ps.status == "boarded" then
+				return -- v0.9.7.6: the 6 s deadline recovery already seated this player
+			end
 			-- the car already left (or the match ended): stand by the door
 			-- instead of welding onto a vehicle that is driving away
 			if not m or m.ended or m.departing or ps.status ~= "boarding" then
@@ -1938,6 +2017,7 @@ handlers.car = function(player, ps, prompt)
 				hum.JumpPower = 0
 			end
 			ps.status = "boarded"
+			carLog("Player entered", ("%.1fs climb-in"):format(ps.boardedAt and (now() - ps.boardedAt) or 0))
 			syncPS(player, ps)
 			notifyTeam(player.DisplayName .. " is in the car.", "good")
 			markDirty()
@@ -2833,13 +2913,55 @@ local function tickWorld(dt)
 			end
 		end
 	end
-	-- v0.9.7.2: a climb-in that never finished (respawn, interruption, error) must
-	-- not hold the whole team at the door: after 6 s of "boarding" the status falls
-	-- back to active and the character stands beside the car, ready to press again
+	-- v0.9.7.6: the climb-in has a hard 6 s deadline, and the deadline RECOVERS
+	-- instead of just dropping the status: a player whose scene thread died mid-
+	-- climb used to fall back to "active" and still count as waiting, which parked
+	-- the car in the 45 s failsafe — the "car stands for a minute" report. Now a
+	-- timed-out climb either seats the player (character intact by the car) or
+	-- puts them back at the door, and the scenario keeps moving.
 	for _, p in ipairs(matchPlayers()) do
 		local ps = m.players[p]
 		if ps and ps.status == "boarding" and ps.boardedAt and now() - ps.boardedAt > 6 then
-			ps.status = "active"
+			local c = p.Character
+			local hum = c and c:FindFirstChildOfClass("Humanoid")
+			local rr = c and c:FindFirstChild("HumanoidRootPart")
+			local bb = map.car and map.car.PrimaryPart
+			local seat = m.seatOf and m.seatOf[p]
+			if c and c.Parent and rr and rr.Parent and bb and bb.Parent and seat then
+				for _, d in ipairs(c:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = false
+					end
+				end
+				c:PivotTo(CFrame.new(seat) * CFrame.Angles(0, math.pi, 0))
+				if not rr:FindFirstChild("SeatWeld") then
+					local w = Instance.new("WeldConstraint")
+					w.Name = "SeatWeld"
+					w.Part0 = bb
+					w.Part1 = rr
+					w.Parent = rr
+				end
+				if hum and hum.Parent == c then
+					hum.WalkSpeed = 0
+					hum.JumpPower = 0
+				end
+				ps.status = "boarded"
+				warn(("[CAR] entering timed out for %s after 6 s — seated by recovery"):format(p.Name))
+			else
+				if c and c.Parent then
+					for _, d in ipairs(c:GetDescendants()) do
+						if d:IsA("BasePart") then
+							d.Anchored = false
+						end
+					end
+				end
+				if hum and hum.Parent == c then
+					hum.WalkSpeed = Config.WalkSpeed
+					hum.JumpPower = 50
+				end
+				ps.status = "active"
+				warn(("[CAR] entering timed out for %s after 6 s — back at the door (character unusable)"):format(p.Name))
+			end
 			ps.boardedAt = nil
 			syncPS(p, ps)
 		end
@@ -2855,17 +2977,18 @@ local function tickWorld(dt)
 		end
 		if waiting then
 			if now() - m.firstBoardAt > 45 then
-				departCar() -- failsafe: never leave the team behind at the gate
+				warn("[CAR] 45 s failsafe reached with the team incomplete — departing anyway")
+				departCar() -- never leave the match stuck at the gate
 			end
 		else
-			-- v0.9.7.5: hold a beat after the last rider is in before pulling
-			-- out. The old code departed on the very first tick after boarding,
-			-- so solo read as "car arrives — one second — car gone".
+			-- v0.9.7.6: one short beat after the last rider is in (the same-tick
+			-- departure read as a glitch), then straight out — no other pauses.
 			if not m.fullBoardAt then
 				m.fullBoardAt = now()
-				notifyTeam("Everyone is in — hold on, we pull out in a moment.", "good")
+				carLog("All riders aboard", "pulling out in 0.6 s")
+				notifyTeam("Everyone is in — hold on!", "good")
 			end
-			if now() - m.fullBoardAt >= 3.5 then
+			if now() - m.fullBoardAt >= 0.6 then
 				departCar()
 			end
 		end
