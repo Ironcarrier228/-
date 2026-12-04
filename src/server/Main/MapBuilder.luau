@@ -3264,12 +3264,13 @@ function MapBuilder.build()
 		if carModel and carModel.PrimaryPart then
 			map.carGateCF = carModel.PrimaryPart.CFrame
 			-- The staging spot sits on the same road axis (x = 0) as the gate, so
-			-- the car keeps its original orientation: carSeats stay absolute world
-			-- positions relative to the road, and the arrival drive only has to
-			-- walk them forward. (Rotating the car here would desync every seat —
-			-- the ride code consumes carSeats as raw Vector3s, never car-local.)
+			-- the car keeps the road's layout: it stages ALREADY facing the gate
+			-- (yaw π), which makes every arrival tween a pure translation — a 180°
+			-- CFrame tween is slerp-ambiguous and could roll the car over. Seats
+			-- stay absolute world positions near the gate; boarding only happens
+			-- with the car halted at carGateCF, where they line up again.
 			local stageY = carModel:GetPivot().Y + (groundY(0, 400) - groundY(0, 330))
-			carModel:PivotTo(CFrame.new(0, stageY, 400))
+			carModel:PivotTo(CFrame.new(0, stageY, 400) * CFrame.Angles(0, math.pi, 0))
 			map.carStartCF = carModel.PrimaryPart.CFrame
 		end
 	end

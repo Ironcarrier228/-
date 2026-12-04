@@ -106,8 +106,11 @@ local RED = Color3.fromRGB(230, 90, 80)
 local GOOD = Color3.fromRGB(140, 210, 140)
 local PANEL = Color3.fromRGB(14, 11, 11)
 -- v0.6 fonts: gothic blackletter titles, an old-book serif for text, handwriting for hints
-local FONT = Enum.Font.Merriweather
-local FONT_B = Enum.Font.Merriweather
+-- v0.9.8 typography: SourceSans for ALL functional text — it is the only
+-- family guaranteed to carry Cyrillic, and the interface is RU-first now.
+-- Decorative fonts (Creepster/SpecialElite) stay on Latin-only brand lines.
+local FONT = Enum.Font.SourceSans
+local FONT_B = Enum.Font.SourceSansBold
 local TITLE = Enum.Font.Creepster -- v0.8: scratchy horror titles (closest built-in to the sample)
 local HAND = Enum.Font.Kalam
 local BLOOD = Color3.fromRGB(170, 34, 28)
@@ -1439,13 +1442,15 @@ U.batteryFill = bar(52, Color3.fromRGB(230, 210, 120), "Flashlight")
 U.invLabel = label(statusPanel, { Size = UDim2.new(1, -16, 0, 40), Position = UDim2.new(0, 8, 0, 70), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxSize = 14 })
 
 -- v0.9.8: the pizza-slice inventory button — the whole interface lives in
--- PizzaInv.client.luau (own client script; it reads the shared language)
-local pizzaBtn = make("TextButton", {
-	Name = "PizzaBtn", AnchorPoint = Vector2.new(1, 0), Size = UDim2.new(0, 56, 0, 56),
-	Position = UDim2.new(1, -12, 0, 46), BackgroundColor3 = Theme.Color.cheese, BackgroundTransparency = 0.1,
-	Font = Enum.Font.SourceSansBold, TextSize = 26, TextColor3 = Theme.Color.crust, Text = "🍕", ZIndex = 22,
-}, hud)
+-- PizzaInv.client.luau (own client script; it reads the shared language).
+-- Wrapped in a do-block: the main chunk sits at the Roblox 200-register cap,
+-- so nothing new may live at top level.
 do
+	local pizzaBtn = make("TextButton", {
+		Name = "PizzaBtn", AnchorPoint = Vector2.new(1, 0), Size = UDim2.new(0, 56, 0, 56),
+		Position = UDim2.new(1, -12, 0, 46), BackgroundColor3 = Theme.Color.cheese, BackgroundTransparency = 0.1,
+		Font = Enum.Font.SourceSansBold, TextSize = 26, TextColor3 = Theme.Color.crust, Text = "I", ZIndex = 22,
+	}, hud)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0.3, 0)
 	c.Parent = pizzaBtn
@@ -1454,16 +1459,16 @@ do
 	s.Thickness = 2
 	s.Transparency = 0.3
 	s.Parent = pizzaBtn
+	U.pizzaBtn = pizzaBtn
+	pizzaBtn.Activated:Connect(function()
+		local reg = ReplicatedStorage:FindFirstChild("BBShared")
+		local holder = reg and reg:FindFirstChild("PizzaInv")
+		local api = holder and holder.Value
+		if api and api.toggle then
+			api.toggle()
+		end
+	end)
 end
-U.pizzaBtn = pizzaBtn
-pizzaBtn.Activated:Connect(function()
-	local reg = ReplicatedStorage:FindFirstChild("BBShared")
-	local holder = reg and reg:FindFirstChild("PizzaInv")
-	local api = holder and holder.Value
-	if api and api.toggle then
-		api.toggle()
-	end
-end)
 -- ability (bottom centre-left)
 local abilityLabel = label(hud, { Size = UDim2.new(0, 260, 0, 22), Position = UDim2.new(0, 16, 1, -160), Text = "", TextColor3 = WARM, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 15 })
 -- radio subtitle

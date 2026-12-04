@@ -1622,6 +1622,7 @@ local function carArriveDrive()
 	local spinning = true
 	local spin = 0
 	local spinConn = nil
+	local swingConn = nil
 	task.spawn(function()
 		spinConn = RunService.Heartbeat:Connect(function(dt)
 			if not (body.Parent and not m.ended and m.carState == "arriving") then
@@ -1629,10 +1630,12 @@ local function carArriveDrive()
 			end
 			if spinning then
 				spin += 42 * dt
-				for _, w in ipairs(wheels) do
-					if w.part.Parent then
-						w.part.CFrame = body.CFrame * w.rel * CFrame.Angles(spin, 0, 0)
-					end
+			end
+			-- wheels ALWAYS track the body (frozen spin angle while swinging),
+			-- otherwise the in-place turn would leave them hanging in mid-air
+			for _, w in ipairs(wheels) do
+				if w.part.Parent then
+					w.part.CFrame = body.CFrame * w.rel * CFrame.Angles(spin, 0, 0)
 				end
 			end
 		end)
@@ -1648,12 +1651,29 @@ local function carArriveDrive()
 			TweenService:Create(body, TweenInfo.new(1.05, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { CFrame = CFrame.new(0, gy(0, z) + 2.3, z) * back }):Play()
 			task.wait(1.05)
 		end
-		-- phase B: swing in place to face the forest (+Z)
+		-- phase B: swing in place to face the forest (+Z). Manual yaw on
+		-- Heartbeat — a 180° CFrame tween is slerp-ambiguous (axis picks itself,
+		-- the car could roll); a stepped yaw is deterministic.
 		spinning = false
-		TweenService:Create(body, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = CFrame.new(0, gy(0, 348) + 2.3, 348) }):Play()
-		task.wait(0.7)
+		local swingT = 0
+		local swingBase = CFrame.new(0, gy(0, 348) + 2.3, 348)
+		swingConn = RunService.Heartbeat:Connect(function(dt)
+			swingT += dt
+			local t = math.clamp(swingT / 0.7, 0, 1)
+			t = t * t * (3 - 2 * t)
+			if body.Parent then
+				body.CFrame = swingBase * CFrame.Angles(0, math.pi * (1 - t), 0)
+			end
+			if t >= 1 and swingConn then
+				swingConn:Disconnect()
+				swingConn = nil
+			end
+		end)
+		task.wait(0.75)
 		spinning = true
-		-- phase C: creep onto the halt at the gate
+		-- phase C: back onto the halt at the gate (the car faces the forest now,
+		-- so the last few studs are a reverse into the stopping point — same as
+		-- any car pulling up to a pick-up)
 		TweenService:Create(body, TweenInfo.new(1.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { CFrame = target }):Play()
 		task.wait(1.3)
 		-- settle: fresh wheel welds at the final pose, physics takes over
@@ -1672,6 +1692,9 @@ local function carArriveDrive()
 	end)
 	if spinConn then
 		spinConn:Disconnect()
+	end
+	if swingConn then
+		swingConn:Disconnect()
 	end
 	if not ok then
 		warn("[CAR] arrival drive failed: " .. tostring(err) .. " — snapping to the gate halt")

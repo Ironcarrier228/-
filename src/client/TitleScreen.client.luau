@@ -10,6 +10,13 @@ local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
+-- v0.9.8: the title tips are localized (RU default). The decorative fonts
+-- (Creepster/SpecialElite/Special Elite) carry Latin glyphs only, so any RU
+-- text uses the SourceSans family — see Theme.luau's font policy.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Locales = require(Shared:WaitForChild("Locales"))
+
 local player = Players.LocalPlayer
 while not player do
 	task.wait(0.05)
@@ -66,15 +73,17 @@ ts.Thickness = 3
 ts.Transparency = 1
 ts.Parent = title
 local sub = text({ Text = "THE FOREST REMEMBERS", Font = Enum.Font.Creepster, TextColor3 = Color3.fromRGB(150, 20, 20), Position = UDim2.fromScale(0.5, 0.55), Size = UDim2.fromScale(0.5, 0.06) })
-local loadText = text({ Text = "ЗАГРУЗКА ЛЕСА… 0%", Font = Enum.Font.GothamMedium, TextColor3 = Color3.fromRGB(120, 120, 120), Position = UDim2.fromScale(0.5, 0.68), Size = UDim2.fromScale(0.4, 0.03) })
+local loadText = text({ Text = "ЗАГРУЗКА ЛЕСА… 0%", Font = Enum.Font.SourceSans, TextColor3 = Color3.fromRGB(120, 120, 120), Position = UDim2.fromScale(0.5, 0.68), Size = UDim2.fromScale(0.4, 0.03) })
 local tip = text({ Text = "", Font = Enum.Font.SpecialElite, TextColor3 = Color3.fromRGB(110, 110, 110), Position = UDim2.fromScale(0.5, 0.93), Size = UDim2.fromScale(0.6, 0.025) })
-local tips = {
-	"If the radio speaks with a friend's voice, ask where they are.",
-	"Stay on the lit trails. The forest learns from your mistakes.",
-	"Count your team. Then count again.",
-	"A battery lasts longer than you think. A night lasts longer than that.",
-}
+-- v0.9.8: tips come from Locales (RU default); the profile's Lang attribute may
+-- not have arrived yet at title-build time — the default covers that case
+local tipLang = player:GetAttribute("Lang") == "en" and "en" or "ru"
+local tips = {}
+for i = 1, 4 do
+	tips[i] = Locales.get(tipLang, "title.tip" .. i)
+end
 tip.Text = tips[math.random(1, #tips)]
+tip.Font = tipLang == "en" and Enum.Font.SpecialElite or Enum.Font.SourceSans
 
 -- loading bar
 local barBg = Instance.new("Frame")
@@ -103,7 +112,7 @@ local function button(labelText, posY, onPick)
 	b.BackgroundColor3 = Color3.fromRGB(58, 12, 10)
 	b.BorderSizePixel = 0
 	b.Text = labelText
-	b.Font = Enum.Font.GothamBold
+	b.Font = Enum.Font.SourceSansBold -- RU-safe (buttons read "ИГРАТЬ" / "ПОНЯТНО — Я ГОТОВ")
 	b.TextColor3 = Color3.fromRGB(226, 214, 190)
 	b.TextScaled = true
 	b.AutoButtonColor = false
@@ -143,12 +152,14 @@ warnStripe.BackgroundColor3 = Color3.fromRGB(150, 20, 16)
 warnStripe.BorderSizePixel = 0
 warnStripe.Parent = warn
 
-local warnTitle = text({ Text = "ВНИМАНИЕ", Font = Enum.Font.Creepster, TextColor3 = Color3.fromRGB(196, 16, 16), Position = UDim2.fromScale(0.5, 0.2), Size = UDim2.fromScale(0.6, 0.1) })
+-- v0.9.8: "ВНИМАНИЕ" in Creepster rendered as tofu (Latin-only glyphs) — the
+-- warning is functional text, so it gets the RU-safe SourceSans family
+local warnTitle = text({ Text = "ВНИМАНИЕ", Font = Enum.Font.SourceSansBold, TextColor3 = Color3.fromRGB(196, 16, 16), Position = UDim2.fromScale(0.5, 0.2), Size = UDim2.fromScale(0.6, 0.1) })
 warnTitle.TextTransparency = 0
 warnTitle.Parent = warn
 local warnBody = text({
 	Text = "ЭТО ХОРРОР-ИГРА.\nТемнота, тишина перед бурей, скримеры, громкие звуки и психологическое давление.\nНе рекомендуется детям и впечатлительным.\n\nTHIS IS A HORROR GAME: darkness, jumpscares, loud sounds and\npsychological pressure. Player discretion advised.",
-	Font = Enum.Font.GothamMedium,
+	Font = Enum.Font.SourceSans, -- v0.9.8: RU-safe (the body is mixed RU/EN)
 	TextColor3 = Color3.fromRGB(190, 180, 170),
 	Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromScale(0.72, 0.3),

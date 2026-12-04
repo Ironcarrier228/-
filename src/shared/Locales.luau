@@ -78,6 +78,8 @@ Locales.T = {
 		["ending.onestays"] = "%s держал(а) лебёдку, пока машина не скрылась за поворотом. Ворота упали. На рассвете спасатели нашли только фонарик — ещё тёплый.",
 		["ending.onestays.title"] = "ОДИН ОСТАЁТСЯ",
 		["ending.onestays.text"] = "%s держал(а) лебёдку, пока машина не скрылась за поворотом. Ворота упали. На рассвете спасатели нашли только фонарик — ещё тёплый.",
+		["ending.signal.title"] = "СИГНАЛ ПОЛУЧЕН",
+		["ending.signal.text"] = "Вышка подала сигнал, ворота открылись сами, и машина увезла всех. В отчёте напишут «пропали без вести» — но ты знаешь: лес просто отпустил вас.",
 		["ending.wrongvoice.title"] = "НЕ ТОТ ГОЛОС",
 		["ending.wrongvoice.text"] = "Дважды ты поверил голосу в рации — и лес научился звать тебя. Ответ на твой сигнал пришёл не с диспетчерской. Машина остановилась там, где заканчивается дорога.",
 		["ending.silence.title"] = "РАДИОТИШИНА",
@@ -255,6 +257,7 @@ Locales.T = {
 		["inv.mobile"] = "Bag",
 		-- slice captions (short, under the pie)
 		["item.spareBattery"] = "Spare battery",
+		["item.spareBattery.name"] = "Spare batteries",
 		["item.medkit"] = "Medkit",
 		["item.bunkerKey"] = "Bunker key",
 		["item.antenna"] = "Antenna block",
