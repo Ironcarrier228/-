@@ -884,7 +884,8 @@ local function resetPrompts()
 	for key, pp in pairs(P) do
 		pp.Enabled = true
 	end
-	P.car.Enabled = false
+	-- v0.9.7.3: the car prompt stays on — before the tower signal it reads
+	-- "The car is cold" and explains how to call the car (see handlers.car)
 	P.console.Enabled = false
 	P.hiddenExit.Enabled = false
 	setPrompt(P.generator, "Refuel the generator", "Needs a fuel can", "refuel")
@@ -1811,7 +1812,12 @@ end
 
 handlers.car = function(player, ps, prompt)
 	local m = match
-	if not m.carArrived or m.departing then
+	if not m.carArrived then
+		notify(player, "The engine is cold — the car waits at the gate until someone sends a signal from the watchtower. Then it takes the whole team out.", "info")
+		return
+	end
+	if m.departing then
+		notify(player, "The car is already pulling away — hold on!", "warn")
 		return
 	end
 	if not m.gateOpen then

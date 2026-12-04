@@ -2678,9 +2678,12 @@ function MapBuilder.build()
 	map.car = car
 	map.carStartCF = carBody.CFrame
 	map.carSeats = { Vector3.new(-1.6, 4.2 + LIFT, 329), Vector3.new(1.6, 4.2 + LIFT, 329), Vector3.new(-1.6, 4.2 + LIFT, 333), Vector3.new(1.6, 4.2 + LIFT, 333), Vector3.new(-1.6, 4.2 + LIFT, 326), Vector3.new(1.6, 4.2 + LIFT, 326) }
-	map.prompts.car = prompt(carBody, "car", "", "Get in the car", "Evacuation", "car")
+	-- v0.9.7.3: the prompt is visible from match start. Before the tower signal the
+	-- car is cold: pressing it explains how to call the car instead of showing
+	-- nothing at all. towerSignal flips HoldKey/ActionText to the 1.5 s "Get in".
+	map.prompts.car = prompt(carBody, "car", "", "The car is cold", "Evacuation", "")
 	map.prompts.car.MaxActivationDistance = 12
-	map.prompts.car.Enabled = false
+	map.prompts.car.Enabled = true
 	map.carEngine = Audio.make("BB_CarEngine", carBody, { Looped = true, RollOffMaxDistance = 200 })
 	map.gateSound = Audio.make("BB_GateMotor", gate, { RollOffMaxDistance = 120 })
 	map.startCF = CFrame.new(0, 4, 268) * CFrame.Angles(0, 0, 0)
