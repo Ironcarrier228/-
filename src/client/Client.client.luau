@@ -953,7 +953,7 @@ local DIALOG = {
 				options = { { "Who was Ilyin?", "ilyin" }, { "What is \"it\"?", "it" }, { "Let's talk about something else.", "start" } } },
 			ilyin = { text = "Ilyin went out on patrol in '98 and never came back. If you ever find a photo of him out there… keep it. He never forgot a face.",
 				options = { { "I'll keep an eye out.", "start" } } },
-			it = { text = "Tall. Stooped. Arms down to its knees. It doesn't chase what it can't hear or see — so keep your light low and your feet quiet.",
+			it = { text = "Nine studs of wrong proportions — a skull for a head, eyes like cold lanterns, arms hanging past its knees. It doesn't chase what it can't hear or see — so keep your light low and your feet quiet.",
 				options = { { "Noted.", "start" } } },
 			advice = { text = "A battery gives you two minutes of light. Don't wear down the same trail. And if a radio call doesn't end with \"Pine\" — it isn't us.",
 				options = { { "How do I start a run?", "run" }, { "What if someone goes down?", "down" }, { "Thanks.", "start" } } },
@@ -1812,7 +1812,7 @@ R.Match.OnClientEvent:Connect(function(d)
 		end
 	end
 	for i, t in ipairs(d.team or {}) do
-		local st = ({ active = "", downed = " — DOWN!", out = " — missing", holding = " — holding the winch", boarded = " — in the car" })[t.status] or ""
+		local st = ({ active = "", downed = " — DOWN!", out = " — missing", holding = " — holding the winch", boarding = " — getting in", boarded = " — in the car" })[t.status] or ""
 		label(teamHud, { Size = UDim2.new(1, 0, 0, 20), Text = t.name .. " · " .. Config.class(t.class).name .. st, TextColor3 = t.status == "downed" and RED or COLD, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = i, MaxSize = 15 })
 	end
 end)
@@ -1975,8 +1975,17 @@ local SHOTS = {
 	dawn = { CFrame.lookAt(Vector3.new(210, 50, -100), Vector3.new(0, 0, 0)), CFrame.lookAt(Vector3.new(210, 80, -60), Vector3.new(0, 0, 100)) },
 }
 
+-- v0.9.7: evacuation-ride camera state (the per-frame block below drives it):
+-- a stable chase view locked to the car body replaces the default follow
+-- camera, which used to collide with the opaque hull and shove itself into
+-- the rider's face ("the camera suddenly zooms in after seating").
+local carCamActive = false
+local carCamBlend = 0
+local carBodyRef = nil
+
 R.Ending.OnClientEvent:Connect(function(d)
 	inEnding = true
+	carCamActive = false -- the ride camera must not fight the ending shot
 	closeMenus()
 	hud.Visible = false
 	heartbeat:Stop()
@@ -2051,6 +2060,54 @@ RunService.RenderStepped:Connect(function(dt)
 	local st = status()
 	local playing = inMatch()
 	local active = st == "active" or st == "holding"
+
+	-- v0.9.7: evacuation-ride camera — a stable chase view locked to the car
+	-- body. The old behaviour (default follow camera on a welded rider) pushed
+	-- itself through the opaque hull and "zoomed" into the character's face.
+	-- This view sits above and behind the roof: it never clips geometry, never
+	-- changes FOV, and follows the car; on exit it blends back to the character
+	-- over ~0.7 s before handing the camera over.
+	local seatedNow = playing and st == "boarded" and not inEnding
+	if seatedNow then
+		if not (carBodyRef and carBodyRef.Parent) then
+			local mapF = workspace:FindFirstChild("Map")
+			local carM = mapF and mapF:FindFirstChild("PatrolCar")
+			carBodyRef = carM and carM.PrimaryPart
+		end
+		local body = carBodyRef
+		if body and body.Parent then
+			if not carCamActive then
+				carCamActive = true
+				carCamBlend = 0
+				camera.CameraType = Enum.CameraType.Scriptable
+			end
+			local desired = CFrame.lookAt(
+				(body.CFrame * CFrame.new(0, 5.6, -11)).Position,
+				(body.CFrame * CFrame.new(0, 2.2, 9)).Position
+			)
+			camera.CFrame = camera.CFrame:Lerp(desired, math.min(1, dt * 4.5))
+			if camera.FieldOfView ~= 70 then
+				camera.FieldOfView += (70 - camera.FieldOfView) * math.min(1, dt * 6)
+			end
+		end
+	elseif carCamActive then
+		carCamBlend += dt
+		local root2 = root
+		if root2 and root2.Parent and carCamBlend < 0.7 then
+			local back = CFrame.lookAt(
+				(root2.CFrame * CFrame.new(0, 2.4, 7.5)).Position,
+				root2.Position + Vector3.new(0, 1.4, 0)
+			)
+			camera.CFrame = camera.CFrame:Lerp(back, math.min(1, dt * 7))
+		else
+			carCamActive = false
+			carBodyRef = nil
+			camera.CameraType = Enum.CameraType.Custom
+			if hum then
+				camera.CameraSubject = hum
+			end
+		end
+	end
 
 	-- mode switching
 	lobbyUI.Visible = not playing and not inEnding

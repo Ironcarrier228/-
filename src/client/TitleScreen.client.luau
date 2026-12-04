@@ -131,7 +131,9 @@ warn.Size = UDim2.fromScale(1, 1)
 warn.BackgroundColor3 = Color3.fromRGB(8, 4, 4)
 warn.BorderSizePixel = 0
 warn.Parent = bg
-warn.DisplayOrder = 5
+-- v0.9.7: no DisplayOrder here — warn is a CHILD of bg, and children draw above their
+-- parent regardless; later siblings (the labels) already stack on top. Assigning the
+-- property was a no-op that some Studio builds reject outright.
 
 local warnStripe = Instance.new("Frame")
 warnStripe.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -215,7 +217,7 @@ local function startGame()
 	cover.BackgroundColor3 = Color3.new(0, 0, 0)
 	cover.BorderSizePixel = 0
 	cover.BackgroundTransparency = 1
-	cover.DisplayOrder = 50
+	-- v0.9.7: cover is created last under bg, so it already draws on top — no DisplayOrder.
 	cover.Parent = bg
 	tween(cover, 1.0, { BackgroundTransparency = 0 })
 	task.delay(1.1, function()

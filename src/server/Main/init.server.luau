@@ -1090,7 +1090,7 @@ local function startMatch(team)
 		evidence = {}, evidenceBy = {}, radioLog = {}, rewarded = {},
 		threat = Threat.new(), threatTier = 0, jamUntil = 0,
 		falseTrust = 0, fake = nil, nextFake = now() + 360, lastCall = nil,
-		events = {}, eventsDone = {}, boarded = {}, holderId = nil,
+		events = {}, eventsDone = {}, boarded = {}, seatOf = {}, holderId = nil,
 		dirty = true,
 	}
 	match = m
@@ -1280,13 +1280,81 @@ endMatch = function(key, extra)
 	end)
 end
 
+-- v0.9.7: where a rider steps out when the car halts. The spot is checked for
+-- solid ground (a raycast, the car itself excluded) and sits a full body-width
+-- clear of the hull, so the character can never land under or inside the car.
+-- Returns the landing position and the side of the car it is on.
+local function exitSpot(seatPos)
+	local bb = map.car and map.car.PrimaryPart
+	if not (bb and bb.Parent) then
+		return nil, 1
+	end
+	local preferred = seatPos.X >= bb.Position.X and 1 or -1
+	for _, sgn in ipairs({ preferred, -preferred }) do
+		local x = bb.Position.X + sgn * 5.4
+		local gy = MapBuilder.groundY(x, seatPos.Z)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { map.car }
+		local hit = workspace:Raycast(Vector3.new(x, gy + 7, seatPos.Z), Vector3.new(0, -14, 0), params)
+		if hit then
+			return Vector3.new(x, hit.Position.Y + 3.15, seatPos.Z), sgn
+		end
+	end
+	return nil, preferred
+end
+
+-- Everyone steps out next to their own door, in team order, with a short beat
+-- between riders so the scene reads naturally. Welds come off first; control,
+-- walk speed and jump are restored; no part is ever left anchored or hidden.
+local function exitAllRiders(m)
+	local bb = map.car and map.car.PrimaryPart
+	if not (bb and bb.Parent) then
+		return
+	end
+	for _, p in ipairs(m.order) do
+		local ps = m.players[p]
+		if m.boarded[p] and ps and (ps.status == "boarded" or ps.status == "boarding") then
+			local c = p.Character
+			local hum = c and c:FindFirstChildOfClass("Humanoid")
+			local rr = c and c:FindFirstChild("HumanoidRootPart")
+			local seatPos = (m.seatOf and m.seatOf[p]) or Vector3.new(bb.Position.X, bb.Position.Y + 2, bb.Position.Z)
+			local spot, sgn = exitSpot(seatPos)
+			if c and c.Parent and rr and rr.Parent then
+				for _, w in ipairs(rr:GetChildren()) do
+					if w.Name == "SeatWeld" then
+						w:Destroy()
+					end
+				end
+				for _, d in ipairs(c:GetDescendants()) do
+					if d:IsA("BasePart") and d.Anchored then
+						d.Anchored = false
+					end
+				end
+				if spot then
+					c:PivotTo(CFrame.lookAt(spot, Vector3.new(spot.X + sgn * 6, spot.Y, spot.Z)))
+				end
+			end
+			ps.status = "active"
+			if hum and hum.Parent == c then
+				hum.WalkSpeed = Config.WalkSpeed
+				hum.JumpPower = 50
+			end
+			syncPS(p, ps)
+			notifyTeam(p.DisplayName .. " is out.", "good")
+			task.wait(0.22)
+		end
+	end
+end
+
 local function departCar()
 	local m = match
 	if not m or m.departing then
 		return
 	end
 	m.departing = true
-	notifyTeam("The car is moving!", "good")
+	map.prompts.car.Enabled = false
+	notifyTeam("The car is moving! Hold on!", "good")
 	local body = map.car.PrimaryPart
 	-- v0.9.5: drive the real surface instead of one straight tween: sample the
 	-- ground every 16 studs so the car climbs the hill belt and never floats or
@@ -1331,8 +1399,15 @@ local function departCar()
 			break
 		end
 		local dur = 7 / (#pts - 1)
-		local style = i == 2 and Enum.EasingStyle.Quad or Enum.EasingStyle.Linear
-		local dirn = i == 2 and Enum.EasingDirection.In or Enum.EasingDirection.Out
+		-- v0.9.7: brake into the halt — accelerate out of the first segment,
+		-- cruise through the middle, decelerate into the last, so the car
+		-- actually comes to a stop instead of crawling off the last point
+		local style, dirn = Enum.EasingStyle.Linear, Enum.EasingDirection.Out
+		if i == 2 then
+			style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.In
+		elseif i == #pts then
+			style, dirn = Enum.EasingStyle.Quad, Enum.EasingDirection.Out
+		end
 		TweenService:Create(body, TweenInfo.new(dur, style, dirn), { CFrame = pts[i] }):Play()
 		task.wait(dur)
 		if not body.Parent then
@@ -1352,7 +1427,16 @@ local function departCar()
 		end
 		w.part.Anchored = false
 	end
-	task.delay(5, function()
+	-- v0.9.7: the ride ends at a halt. Everyone steps out next to their door,
+	-- the engine cuts, and only then does the ending play. (The old code fired
+	-- the ending 5 s after a car that kept rolling past the destination.)
+	if not m.ended and body.Parent then
+		notifyTeam("We made it. Everyone out — quickly.", "good")
+		task.wait(0.4)
+		exitAllRiders(m)
+		map.carEngine:Stop()
+	end
+	task.delay(0.9, function()
 		if m.ended then
 			return
 		end
@@ -1746,6 +1830,7 @@ handlers.car = function(player, ps, prompt)
 		return
 	end
 	m.boarded[player] = true
+	m.seatOf[player] = seat
 	ps.status = "boarding" -- actions lock while the climb-in plays
 	setFlash(player, ps, false)
 	syncPS(player, ps)
@@ -1755,32 +1840,70 @@ handlers.car = function(player, ps, prompt)
 	end
 	markDirty()
 
-	-- v0.9.5: an animated climb-in instead of an instant teleport — turn to the
-	-- car, walk to the door side, step up over the sill onto the seat, then weld.
-	-- The character is anchored only while the scripted motion runs, so it stays
-	-- a real, visible object in Workspace the whole time; a guaranteed fallback
-	-- seats the player even if anything interrupts the scene.
+	-- v0.9.7: fast, natural climb-in. The old scene took ~5 s (a beat at the
+	-- door plus three 7-step legs) and could leave the character anchored or
+	-- stranded when it was interrupted. Now: one brisk walk to the door, one
+	-- arcing step-up onto the seat — under two seconds in total. No body part
+	-- is ever hidden or made transparent: the character stays a fully visible
+	-- object for the whole ride. Every exit path (success, interruption, the
+	-- car leaving mid-climb, respawn) runs the same cleanup, so nothing is
+	-- left anchored, welded or stuck in the door.
 	task.spawn(function()
 		local c = player.Character
 		local hum = c and c:FindFirstChildOfClass("Humanoid")
 		local r = c and c:FindFirstChild("HumanoidRootPart")
 		local body = map.car and map.car.PrimaryPart
 		local finished = false
-		local function finish()
-			if finished then
+		-- put the player back on their feet beside the door — used when the
+		-- scene is interrupted or the car starts leaving mid-climb
+		local function standUpNearDoor()
+			if not (c and c.Parent) then
 				return
 			end
-			finished = true
-			if not (c and c.Parent and c:FindFirstChild("HumanoidRootPart") and body and body.Parent) then
+			local rr = c:FindFirstChild("HumanoidRootPart")
+			if not (rr and rr.Parent) then
 				return
 			end
-			local rr = c.HumanoidRootPart
-			c:PivotTo(CFrame.new(seat) * CFrame.Angles(0, math.pi, 0))
+			local bb = map.car and map.car.PrimaryPart
+			if bb and bb.Parent then
+				local side = seat.X >= bb.Position.X and 1 or -1
+				local ex = bb.Position.X + side * 5.4
+				local gy = MapBuilder.groundY(ex, seat.Z)
+				c:PivotTo(CFrame.lookAt(Vector3.new(ex, gy + 3.2, seat.Z), Vector3.new(ex + side * 6, gy + 3.2, seat.Z)))
+			end
 			for _, d in ipairs(c:GetDescendants()) do
 				if d:IsA("BasePart") then
 					d.Anchored = false
 				end
 			end
+			if hum and hum.Parent == c then
+				hum.WalkSpeed = Config.WalkSpeed
+				hum.JumpPower = 50
+			end
+			ps.status = "active"
+			syncPS(player, ps)
+		end
+		local function finish()
+			if finished then
+				return
+			end
+			finished = true
+			-- the car already left (or the match ended): stand by the door
+			-- instead of welding onto a vehicle that is driving away
+			if not m or m.ended or m.departing or ps.status ~= "boarding" then
+				standUpNearDoor()
+				return
+			end
+			if not (c and c.Parent and c:FindFirstChild("HumanoidRootPart") and body and body.Parent) then
+				return
+			end
+			local rr = c.HumanoidRootPart
+			for _, d in ipairs(c:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+				end
+			end
+			c:PivotTo(CFrame.new(seat) * CFrame.Angles(0, math.pi, 0))
 			if not rr:FindFirstChild("SeatWeld") then
 				local w = Instance.new("WeldConstraint")
 				w.Name = "SeatWeld"
@@ -1811,7 +1934,10 @@ handlers.car = function(player, ps, prompt)
 		local seatCF = CFrame.new(seat) * CFrame.Angles(0, math.pi, 0)
 		local side = seat.X >= body.Position.X and 1 or -1
 		local ok, err = pcall(function()
-			-- 1) turn to the car and walk up to its side
+			local alive = function()
+				return c.Parent and r.Parent and not m.departing and not m.ended and ps.status == "boarding"
+			end
+			-- 1) turn to the car and walk up to its side — brisk, ~1 s at most
 			local standX = body.Position.X + side * 4.8
 			local gy = MapBuilder.groundY(standX, seat.Z)
 			local standPos = Vector3.new(standX, gy + 3, seat.Z)
@@ -1820,10 +1946,10 @@ handlers.car = function(player, ps, prompt)
 			local flatStand = Vector3.new(standPos.X, 0, standPos.Z)
 			local walkDir = flatStand - flatFrom
 			local dist = walkDir.Magnitude
-			local dur = math.clamp(dist / 8, 0.5, 2.6)
-			local steps = 10
+			local dur = math.clamp(dist / 10, 0.3, 1.1)
+			local steps = 8
 			for s = 1, steps do
-				if not (c.Parent and r.Parent) then
+				if not alive() then
 					return
 				end
 				local t = s / steps
@@ -1840,33 +1966,34 @@ handlers.car = function(player, ps, prompt)
 				r.CFrame = CFrame.lookAt(pos, lookT)
 				task.wait(dur / steps)
 			end
-			if not (c.Parent and r.Parent) then
+			if not alive() then
 				return
 			end
 			r.CFrame = CFrame.lookAt(standPos, Vector3.new(body.Position.X, standPos.Y, body.Position.Z))
-			task.wait(0.3) -- a beat at the door
-			-- 2) climb: stand -> sill -> above the seat -> seat, leaning in
-			local sill = Vector3.new(body.Position.X + side * 2.8, seat.Y - 1.2, seat.Z)
-			local above = seatCF.Position + Vector3.new(0, 2.2, 0)
-			local legs = { { standPos, sill }, { sill, above }, { above, seatCF.Position } }
+			-- 2) one arcing step-up over the sill onto the seat (~0.45 s):
+			--    stand -> above the seat -> settle down onto it, leaning in.
+			--    The old version climbed in three separate 7-step legs; this is
+			--    a single natural motion synced with the approach.
+			local above = seatCF.Position + Vector3.new(0, 2.0, 0)
+			local legs = { { standPos, above }, { above, seatCF.Position } }
 			for _, leg in ipairs(legs) do
-				for s = 1, 7 do
-					if not (c.Parent and r.Parent) then
+				for s = 1, 5 do
+					if not alive() then
 						return
 					end
-					local t = s / 7
+					local t = s / 5
 					local k = t * t * (3 - 2 * t)
 					local pos = leg[1]:Lerp(leg[2], k)
-					local lean = math.sin(k * math.pi) * 22
+					local lean = math.sin(k * math.pi) * 26
 					local lookDir = seatCF.Position - pos
 					if lookDir.Magnitude < 0.4 then
-						lookDir = body.CFrame.lookAt(body.CFrame.Position, body.CFrame.Position + Vector3.new(0, 0, 1)).LookVector
+						lookDir = Vector3.new(0, 0, 1)
 					end
 					r.CFrame = CFrame.lookAt(pos, pos + Vector3.new(lookDir.X, 0, lookDir.Z)) * CFrame.Angles(math.rad(-lean), 0, 0)
-					task.wait(0.07)
+					task.wait(0.045)
 				end
 			end
-			if c.Parent and r.Parent then
+			if alive() and c.Parent and r.Parent then
 				r.CFrame = seatCF
 			end
 		end)
@@ -2675,7 +2802,7 @@ local function tickWorld(dt)
 		local waiting = false
 		for _, p in ipairs(matchPlayers()) do
 			local ps = m.players[p]
-			if (ps.status == "active" or ps.status == "downed") and not m.boarded[p] then
+			if ps.status == "boarding" or ((ps.status == "active" or ps.status == "downed") and not m.boarded[p]) then
 				waiting = true
 			end
 		end

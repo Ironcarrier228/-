@@ -156,9 +156,10 @@ centres / ranger stations — веранда с колоннами, двуска
 - Вся мелочь — через `deco()`: `CanCollide/CanQuery/CanTouch=false`, `CastShadow=false`
   (рейкасты, промпты и мобильные не платят за декор).
 - Все локальные лампы без теней; новых источников ~14 PointLight — в пределах старого бюджета.
-- **StreamingEnabled** (Config.StreamingEnabled=true): TargetRadius 700 / MinimumRadius 120;
-  лобби и 5 районов моделей — `Persistent` (MapBuilder.reset), игровой контент не выгружается.
-  Выключатель — `Config.StreamingEnabled = false`.
+- **StreamingEnabled** — свойство плейса, не кода: `default.project.json` ставит
+  `Workspace.StreamingEnabled = true` (запись из серверного скрипта движком запрещена —
+  v0.9.7). Лобби и 5 районов моделей — `Persistent` (MapBuilder.reset), игровой контент
+  не выгружается. Выключить: свойства Workspace в Studio или project.json.
 - CollisionGroups сознательно **не** вводились: все промпты/рейкасты карты рассчитаны на
   дефолтные группы; введение групп — отдельная задача с регресс-тестом (рекомендация в §10).
 

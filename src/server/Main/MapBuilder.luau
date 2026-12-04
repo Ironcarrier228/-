@@ -2531,14 +2531,9 @@ end
 
 function MapBuilder.build()
 	setupLighting()
-	-- v0.9.6: client-side streaming trims the rendered part count on mobile. The lobby and
-	-- the five district models are marked Persistent in reset(), so gameplay never streams
-	-- out; kill the switch with Config.StreamingEnabled = false if anything pops in badly.
-	if Config.StreamingEnabled then
-		workspace.StreamingEnabled = true
-		workspace.StreamingTargetRadius = 700
-		workspace.StreamingMinimumRadius = 120
-	end
+	-- v0.9.7: StreamingEnabled is a place-level property (default.project.json sets it on
+	-- Workspace). Writing it from a server script fails with "current thread cannot write",
+	-- so the code never touches it anymore — enable it in Workspace properties instead.
 	local root = folder("Map", workspace)
 	local map = { root = root, spots = {}, containers = {}, zones = {}, prompts = {} }
 
@@ -2648,7 +2643,7 @@ function MapBuilder.build()
 	-- patrol car outside the gate
 	local car = model("PatrolCar", E)
 	local carBody = box(car, Vector3.new(7, 3, 14), CFrame.new(0, 2.3, 330), Color3.fromRGB(210, 210, 205), Enum.Material.SmoothPlastic, "Body")
-	box(car, Vector3.new(6.6, 2.4, 7), CFrame.new(0, 5, 331), Color3.fromRGB(60, 70, 80), Enum.Material.Glass, "Cabin").Transparency = 0.2
+	box(car, Vector3.new(6.6, 2.4, 7), CFrame.new(0, 5, 331), Color3.fromRGB(60, 70, 80), Enum.Material.Glass, "Cabin").Transparency = 0.55
 	box(car, Vector3.new(7.1, 0.8, 3), CFrame.new(0, 3.4, 325), Color3.fromRGB(40, 90, 60), Enum.Material.SmoothPlastic)
 	for _, wx in ipairs({ -3.4, 3.4 }) do
 		for _, wz in ipairs({ 325, 335 }) do

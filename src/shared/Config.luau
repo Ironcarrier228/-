@@ -3,7 +3,7 @@
 
 local Config = {}
 
-Config.Version = "0.9.6"
+Config.Version = "0.9.7"
 Config.DataStoreName = "BlackBor_Profile_v1"
 Config.MaxTeam = 6
 
@@ -88,6 +88,9 @@ Config.Monster = {
 	ObserveEvery = 55,        -- seconds between silhouettes at low threat
 	SearchThreat = 40,
 	DangerRange = 70,         -- heartbeat starts
+	RoamGap = 25,             -- v0.9.7: quiet seconds before it wanders the forest again
+	StrikeTime = 0.85,        -- v0.9.7: seconds the attack lunge animation plays
+	BreatheRange = 34,        -- v0.9.7: close-range breathing starts (studs)
 }
 
 -- ============ Classes (bought for coins only, never Robux) ============
@@ -267,6 +270,8 @@ Config.SoundVolume = {
 	BB_CarEngine = 0.7, BB_GateMotor = 0.8, BB_Signal = 0.6, BB_UIClick = 0.4, BB_UIConfirm = 0.5,
 	-- v0.9.5: intro cutscene car FX (silent until the .ogg imports exist)
 	BB_CarSkid = 0.8, BB_ForestRustle = 0.5,
+	-- v0.9.7: monster breathing at close range (silent until the .ogg import exists)
+	BB_MonsterBreathe = 0.6,
 	-- v0.9.6: lobby music — медленный эмбиент-луп в лобби (тихо, пока .ogg не импортирован)
 	BB_LobbyMusic = 0.45,
 	BB_UIError = 0.5, BB_EndGood = 0.7, BB_EndBad = 0.7, BB_EndMystery = 0.7,
@@ -330,9 +335,9 @@ Config.Textures = {
 	Concrete = { Color = "rbxassetid://9920484153", Normal = "rbxassetid://9466554006", Roughness = "rbxassetid://9466554186" },
 }
 
--- v0.9.6: клиентский стриминг (оптимизация мобильных). Лобби и все районы Persistent —
--- игровые объекты не выгружаются. Если что-то начинает "появляться на глазах" — поставьте false.
-Config.StreamingEnabled = true
+-- v0.9.6: клиентский стриминг включается НЕ из кода (запись workspace.StreamingEnabled из
+-- серверного скрипта запрещена движком), а в самом плейсе: default.project.json ставит
+-- Workspace.StreamingEnabled = true, либо вручную в свойствах Workspace в Studio.
 
 -- ============ v0.9: анимации (несколько вариантов на действие) ============
 -- Пустые списки = система молчалива, работают запасные эффекты (камера, PlatformStand).
