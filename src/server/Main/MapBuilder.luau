@@ -3537,7 +3537,12 @@ function MapBuilder.reset(map)
 			d.Enabled = false
 		end
 	end
-	map.prompts.car.Enabled = false
+	-- v0.9.7.5: the car prompt stays visible across matches (v0.9.7.3) — instead
+	-- of hiding it here, reset it to the cold state for the new match
+	map.prompts.car.Enabled = true
+	map.prompts.car.ActionText = "The car is cold"
+	map.prompts.car:SetAttribute("HoldKey", "")
+	map.prompts.car.HoldDuration = 0
 	map.prompts.console.Enabled = false
 	map.prompts.hiddenExit.Enabled = false
 	for _, mk in ipairs(map.mapMarkers) do

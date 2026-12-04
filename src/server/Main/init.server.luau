@@ -1711,6 +1711,13 @@ handlers.towerPanel = function(player, ps, prompt)
 			end
 		end
 		map.prompts.car.Enabled = true
+		-- v0.9.7.5: v0.9.7.3 promised this flip but never wrote it — the prompt
+		-- stayed "The car is cold" with HoldDuration 0, so a single tap boarded
+		-- and the car left the instant the rider sat down. Now the arrived car
+		-- really demands the 1.5 s hold it advertises.
+		map.prompts.car.ActionText = "Get in the car"
+		map.prompts.car:SetAttribute("HoldKey", "car")
+		map.prompts.car.HoldDuration = Config.BaseHold.car
 		notifyTeam("The evacuation car is here — hold E at the door for a second and a half to get in.", "good")
 		markDirty()
 	end)
@@ -2846,8 +2853,21 @@ local function tickWorld(dt)
 				waiting = true
 			end
 		end
-		if not waiting or now() - m.firstBoardAt > 45 then
-			departCar()
+		if waiting then
+			if now() - m.firstBoardAt > 45 then
+				departCar() -- failsafe: never leave the team behind at the gate
+			end
+		else
+			-- v0.9.7.5: hold a beat after the last rider is in before pulling
+			-- out. The old code departed on the very first tick after boarding,
+			-- so solo read as "car arrives — one second — car gone".
+			if not m.fullBoardAt then
+				m.fullBoardAt = now()
+				notifyTeam("Everyone is in — hold on, we pull out in a moment.", "good")
+			end
+			if now() - m.fullBoardAt >= 3.5 then
+				departCar()
+			end
 		end
 	end
 	-- dawn
