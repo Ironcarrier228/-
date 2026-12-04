@@ -307,7 +307,7 @@ local function updateCutCam(dt)
 		camera.CameraType = Enum.CameraType.Scriptable
 	end
 	-- the car's front faces local -Z: sit above and behind, looking where it drives
-	local chase = car.CFrame * CFrame.new(0, 8, 18)
+	local chase = car:GetPivot() * CFrame.new(0, 8, 18)
 	camera.CFrame = camera.CFrame:Lerp(chase, math.min(1, dt * 3.5))
 end
 local function ensureCutFade()

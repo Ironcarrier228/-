@@ -232,7 +232,7 @@ function IntroCut.play(ctx)
 		for i, p in ipairs(team) do
 			local c = p.Character
 			if c then
-				c:PivotTo(car.CFrame * seatCF(seats, i))
+				c:PivotTo(car:GetPivot() * seatCF(seats, i))
 			end
 		end
 		task.wait(1.5)
@@ -241,7 +241,7 @@ function IntroCut.play(ctx)
 		-- EAST along the main road (the side road dead-ends into the CINEMA, the
 		-- main road runs open from x=-110 to x=110)
 		local mon = buildMonster(workspace)
-		local startCF = car.CFrame
+		local startCF = car:GetPivot()
 		local fleeCF = CFrame.lookAt(carPos, carPos + Vector3.new(1, 0, 0))
 		local turn = 0
 		while turn < 1 do
@@ -271,7 +271,7 @@ function IntroCut.play(ctx)
 			for i, p in ipairs(team) do
 				local c = p.Character
 				if c then
-					c:PivotTo(car.CFrame * seatCF(seats, i))
+					c:PivotTo(car:GetPivot() * seatCF(seats, i))
 				end
 			end
 			gap = math.max(2.5, gap - (36 - speed) * 0.05)
@@ -281,10 +281,10 @@ function IntroCut.play(ctx)
 
 		-- BEAT 5 — it catches the car: roll-over and fire
 		fire(R, "crash")
-		mon:PivotTo(car.CFrame * CFrame.new(0, 0.5, 6))
+		mon:PivotTo(car:GetPivot() * CFrame.new(0, 0.5, 6))
 		-- a Model has no CFrame property to tween: roll it frame by frame instead
 		task.spawn(function()
-			local from = car.CFrame
+			local from = car:GetPivot()
 			local to = from * CFrame.Angles(0, 0, math.rad(158)) * CFrame.new(0, -1.1, 0)
 			local t = 0
 			while t < 1.7 do
@@ -298,7 +298,7 @@ function IntroCut.play(ctx)
 				car:PivotTo(to)
 			end
 		end)
-		local fireAnchor = part({ Name = "BB_WreckFireAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CFrame = car.CFrame * CFrame.new(0, 1.6, -0.5) }, car)
+		local fireAnchor = part({ Name = "BB_WreckFireAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CFrame = car:GetPivot() * CFrame.new(0, 1.6, -0.5) }, car)
 		local fe = Instance.new("ParticleEmitter")
 		fe.Name = "BB_WreckFire"
 		fe.Texture = "rbxasset://textures/particles/fire_main.dds"

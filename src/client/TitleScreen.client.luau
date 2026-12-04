@@ -1,4 +1,6 @@
--- Black Pine v0.9.4: the title flow. Runs from ReplicatedFirst, before anything else loads:
+-- Black Pine v0.9.4: the title flow. Lives in StarterPlayerScripts (v0.9.4.1: it
+-- used to sit in ReplicatedFirst, which never ran in some Studio sessions — the
+-- disclaimer, title and loading screen were simply skipped). Stages:
 --   1) a horror-content WARNING ("это хоррор-игра") with an acknowledge button,
 --   2) then the title with a LOADING bar,
 --   3) then a PLAY button; clicking it fades out and sets LocalPlayer "IntroDone",
@@ -9,6 +11,10 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
+while not player do
+	task.wait(0.05)
+	player = Players.LocalPlayer
+end
 pcall(function()
 	ReplicatedFirst:RemoveDefaultLoadingScreen()
 end)

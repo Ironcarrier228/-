@@ -1493,15 +1493,11 @@ function U.toggleShiftLock()
 	setShiftLock(not shiftLockOn)
 end
 
-local lobbyFlash = false -- v0.9.3: the torch works in the lobby too (local state, no battery drain)
-
 local ACTIONS = {
 	Flashlight = function()
+		-- v0.9.4.1: the torch is a match tool only — no flashlight in the lobby
 		if inMatch() then
 			R.Request:FireServer("flash")
-		else
-			lobbyFlash = not lobbyFlash
-			playOnce("BB_FlashClick")
 		end
 	end,
 	Battery = function()
@@ -2094,13 +2090,9 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 
 	-- local flashlight: held in the right hand, follows the camera with a little sway; aim up, down, anywhere
-	local flashOn
-	if playing then
-		flashOn = player:GetAttribute("Flash") == true and active
-	else
-		flashOn = lobbyFlash -- v0.9.3: torch in hand from the very first second of the lobby
-	end
-	local showVM = not inEnding and settings.gfx ~= "off" and player:GetAttribute("Cutscene") ~= true
+	-- v0.9.4.1: no torch in the lobby at all — the view model only exists in a match
+	local flashOn = playing and player:GetAttribute("Flash") == true and active
+	local showVM = not inEnding and settings.gfx ~= "off" and player:GetAttribute("Cutscene") ~= true and playing
 	if showVM then
 		local camCF = camera.CFrame
 		local delta = lastCamCF:ToObjectSpace(camCF)

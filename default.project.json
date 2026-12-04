@@ -8,12 +8,6 @@
 				"StreamingEnabled": true
 			}
 		},
-		"ReplicatedFirst": {
-			"$className": "ReplicatedFirst",
-			"TitleScreen": {
-				"$path": "src/replicated-first/TitleScreen.client.luau"
-			}
-		},
 		"ReplicatedStorage": {
 			"$className": "ReplicatedStorage",
 			"Shared": {
