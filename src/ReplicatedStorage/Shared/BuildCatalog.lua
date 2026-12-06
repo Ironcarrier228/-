@@ -1,7 +1,7 @@
 --!strict
 -- Display catalogue is replicated; all important values are revalidated on the server.
 local Catalog = {
-	GridSize = 2,
+	GridSize = 1,
 	Items = {
 		Rack = { Name = "Server rack", Description = "42U equipment cabinet.", Price = 500, Size = Vector3.new(4, 6, 2), Color = Color3.fromRGB(61, 91, 119), Kind = "Rack", RackSlots = 6 },
 		WallPanel = { Name = "Partition wall", Description = "Build interior rooms and technical enclosures.", Price = 300, Size = Vector3.new(1, 15, 8), Color = Color3.fromRGB(92, 105, 120), Kind = "Structure", Tier = 1 },

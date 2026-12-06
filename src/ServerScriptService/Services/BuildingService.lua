@@ -158,12 +158,12 @@ local function makeEquipment(itemId: string, item, position: Vector3, rotation: 
 	local TweenService = game:GetService("TweenService")
 	prompt.Triggered:Connect(function(player)
 		if model:GetAttribute("OwnerUserId") ~= player.UserId then return end
-		isOpen = not isOpen
+		isOpen = model:GetAttribute("PanelOpen") ~= true
 		model:SetAttribute("PanelOpen", isOpen)
 		prompt.ActionText = if isOpen then "Close panel" else if itemId == "Rack" then "Open rack panel / inspect" else "Open panel / inspect"
 		local target = closedPanelCFrame * CFrame.new(0, 0, if isOpen then -0.65 else 0)
 		TweenService:Create(panel, TweenInfo.new(0.22, Enum.EasingStyle.Quad), { CFrame = target }):Play()
-		panel.Transparency = if isOpen then 0.18 else 0
+		panel.Transparency = if isOpen then (if itemId == "Rack" then 0.72 else 0.18) else (if itemId == "Rack" then 0.48 else 0)
 		player:SetAttribute("InspectionItemId", itemId)
 		player:SetAttribute("InspectionRevision", (player:GetAttribute("InspectionRevision") or 0) + 1)
 	end)
@@ -249,7 +249,97 @@ local function insideFixtureClearance(item, localX: number, localZ: number, rota
 	return false
 end
 
-local function getFreeSlot(profile, rackId: string, slotCount: number): number?
+local getFreeSlot: (any, string, number) -> number?
+
+local function overlapsReservation(item, position: Vector3, rotation: number, reservations: {any}): boolean
+	local radians = math.rad(rotation)
+	local candidateHalfX = (math.abs(math.cos(radians)) * item.Size.X + math.abs(math.sin(radians)) * item.Size.Z) / 2
+	local candidateHalfZ = (math.abs(math.sin(radians)) * item.Size.X + math.abs(math.cos(radians)) * item.Size.Z) / 2
+	for _, reserved in reservations do
+		local reservedSpec = Catalog.Items[reserved.ItemId]
+		if reservedSpec then
+			local reservedYaw = math.rad(reserved.Rotation or 0)
+			local reservedHalfX = (math.abs(math.cos(reservedYaw)) * reservedSpec.Size.X + math.abs(math.sin(reservedYaw)) * reservedSpec.Size.Z) / 2
+			local reservedHalfZ = (math.abs(math.sin(reservedYaw)) * reservedSpec.Size.X + math.abs(math.cos(reservedYaw)) * reservedSpec.Size.Z) / 2
+			if math.abs(position.X - reserved.Position.X) < candidateHalfX + reservedHalfX
+				and math.abs(position.Z - reserved.Position.Z) < candidateHalfZ + reservedHalfZ
+				and math.abs(position.Y - reserved.Position.Y) < item.Size.Y / 2 + reservedSpec.Size.Y / 2 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function BuildingService.FindFreePosition(player: Player, itemId: string, rotation: number?, reservations: {any}?)
+	local item = Catalog.Items[itemId]
+	local plot = PlotService.GetPlot(player)
+	local folder = getPlayerFolder(player)
+	if not item or item.Kind == "Server" or not plot or not folder then return nil end
+	local originX, originZ = plot:GetAttribute("OriginX"), plot:GetAttribute("OriginZ")
+	if typeof(originX) ~= "number" or typeof(originZ) ~= "number" then return nil end
+	local safeRotation = (math.floor((rotation or 0) / 90 + 0.5) * 90) % 360
+	local reserved = reservations or {}
+	for z = -18, 18, GRID do
+		for x = -22, 22, GRID do
+			local position = Vector3.new(originX + x, 0.5 + item.Size.Y / 2, originZ + z)
+			local radians = math.rad(safeRotation)
+			local halfX = (math.abs(math.cos(radians)) * item.Size.X + math.abs(math.sin(radians)) * item.Size.Z) / 2
+			local halfZ = (math.abs(math.sin(radians)) * item.Size.X + math.abs(math.cos(radians)) * item.Size.Z) / 2
+			if math.abs(x) + halfX <= 25 and math.abs(z) + halfZ <= 21
+				and not insideFixtureClearance(item, x, z, safeRotation)
+				and not overlapsInstalledObject(folder, item, position, safeRotation)
+				and not overlapsReservation(item, position, safeRotation, reserved) then
+				return position, safeRotation
+			end
+		end
+	end
+	return nil
+end
+
+function BuildingService.GetRackInventory(player: Player)
+	local profile = DataService.GetProfile(player)
+	local folder = getPlayerFolder(player)
+	local result = {}
+	if not profile or not folder then return result end
+	for _, object in folder:GetChildren() do
+		if object:IsA("Model") and object:GetAttribute("ItemId") == "Rack" then
+			local rackId = object:GetAttribute("RackId")
+			if typeof(rackId) == "string" then
+				local freeSlot = getFreeSlot(profile, rackId, object:GetAttribute("RackSlotCount") or 6)
+				local used = 0
+				for _, record in profile.Items do if record.ParentRackId == rackId then used += 1 end end
+				table.insert(result, { Rack = object, RackId = rackId, FreeSlot = freeSlot, FreeSlots = math.max(0, (object:GetAttribute("RackSlotCount") or 6) - used) })
+			end
+		end
+	end
+	return result
+end
+
+function BuildingService.GetOpenRackSlot(player: Player, rack: Model): (Vector3?, number?)
+	local profile = DataService.GetProfile(player)
+	if not profile or rack:GetAttribute("OwnerUserId") ~= player.UserId then return nil, nil end
+	local rackId = rack:GetAttribute("RackId")
+	if typeof(rackId) ~= "string" then return nil, nil end
+	local slot = getFreeSlot(profile, rackId, rack:GetAttribute("RackSlotCount") or 6)
+	if not slot then return nil, nil end
+	local position = rackPosition(rack, slot)
+	return position, slot
+end
+
+function BuildingService.SetRackPanelOpen(player: Player, rack: Model, isOpen: boolean): boolean
+	if rack:GetAttribute("ItemId") ~= "Rack" or rack:GetAttribute("OwnerUserId") ~= player.UserId then return false end
+	local door = rack:FindFirstChild("FrontDoor")
+	local body = rack.PrimaryPart
+	if not door or not door:IsA("BasePart") or not body then return false end
+	local closed = body.CFrame * CFrame.new(0, 0, -body.Size.Z / 2 - 0.07)
+	door.CFrame = closed * CFrame.new(0, 0, if isOpen then -0.65 else 0)
+	door.Transparency = if isOpen then 0.72 else 0.48
+	rack:SetAttribute("PanelOpen", isOpen)
+	return true
+end
+
+getFreeSlot = function(profile, rackId: string, slotCount: number): number?
 	local used = {}
 	for _, saved in profile.Items do
 		if saved.ParentRackId == rackId and typeof(saved.RackSlot) == "number" then used[saved.RackSlot] = true end
@@ -316,10 +406,11 @@ function BuildingService.Restore(player: Player)
 	DataService.MarkDirty(player)
 end
 
-function BuildingService.Place(player: Player, itemId: any, requestedPosition: any, requestedRotation: any, targetRack: any)
+local function placeInternal(player: Player, itemId: any, requestedPosition: any, requestedRotation: any, targetRack: any, bypassRateLimit: boolean, prepaid: boolean)
 	local now = os.clock()
-	if now - (lastRequestAt[player.UserId] or 0) < 0.3 then return false, "Please wait before building again." end
-	lastRequestAt[player.UserId] = now
+	if not bypassRateLimit and player:GetAttribute("AutoBuilding") == true then return false, "Automatic construction is in progress." end
+	if not bypassRateLimit and now - (lastRequestAt[player.UserId] or 0) < 0.3 then return false, "Please wait before building again." end
+	if not bypassRateLimit then lastRequestAt[player.UserId] = now end
 	if typeof(itemId) ~= "string" or typeof(requestedPosition) ~= "Vector3" or typeof(requestedRotation) ~= "number" or not validPosition(requestedPosition) or requestedRotation ~= requestedRotation or math.abs(requestedRotation) > 100000 then
 		return false, "Invalid build request."
 	end
@@ -352,7 +443,7 @@ function BuildingService.Place(player: Player, itemId: any, requestedPosition: a
 		if not rackSlot then return false, "This rack is full; install servers in another rack." end
 		position, rotation = rackPosition(targetRack, rackSlot)
 		rack = targetRack
-		if (requestedPosition - position).Magnitude > 1.6 then return false, "Target the open slot preview in the selected rack." end
+		if (requestedPosition - position).Magnitude > 0.35 then return false, "Target the current open slot preview in the selected rack." end
 	else
 		local originX, originZ = plot:GetAttribute("OriginX"), plot:GetAttribute("OriginZ")
 		if typeof(originX) ~= "number" or typeof(originZ) ~= "number" then return false, "Plot is not ready." end
@@ -376,8 +467,10 @@ function BuildingService.Place(player: Player, itemId: any, requestedPosition: a
 		end
 	end
 
-	local paid, reason = EconomyService.TrySpend(player, item.Price)
-	if not paid then return false, reason or "Purchase failed." end
+	if not prepaid then
+		local paid, reason = EconomyService.TrySpend(player, item.Price)
+		if not paid then return false, reason or "Purchase failed." end
+	end
 	local ok, modelOrError = pcall(function()
 		local mountSize = if item.Kind == "Server" then item.RackSize else nil
 		local model = makeEquipment(itemId, item, position, rotation, player.UserId, mountSize, rackId, rackSlot)
@@ -397,12 +490,20 @@ function BuildingService.Place(player: Player, itemId: any, requestedPosition: a
 		return model
 	end)
 	if not ok then
-		EconomyService.Refund(player, item.Price)
+		if not prepaid then EconomyService.RollbackSpend(player, item.Price) end
 		warn("[BuildingService] Placement failed: " .. tostring(modelOrError))
 		return false, "Build failed safely; your cash was refunded."
 	end
 	DataService.MarkDirty(player)
-	return true, item.Name .. " installed for $" .. tostring(item.Price) .. "."
+	return true, item.Name .. " installed for $" .. tostring(item.Price) .. ".", modelOrError
+end
+
+function BuildingService.Place(player: Player, itemId: any, requestedPosition: any, requestedRotation: any, targetRack: any)
+	return placeInternal(player, itemId, requestedPosition, requestedRotation, targetRack, false, false)
+end
+
+function BuildingService.PlacePlanned(player: Player, itemId: any, requestedPosition: any, requestedRotation: any, targetRack: any, prepaid: boolean?)
+	return placeInternal(player, itemId, requestedPosition, requestedRotation, targetRack, true, prepaid == true)
 end
 
 function BuildingService.Sell(player: Player, object: any)

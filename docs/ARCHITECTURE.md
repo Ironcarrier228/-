@@ -10,7 +10,7 @@
 
 ## Implemented flow
 
-`Bootstrap.server.lua` creates/validates remotes and initializes services. On join, `DataService` loads a versioned profile, `PlotService` assigns a private room, and `BuildingService` reconstructs saved equipment and six-slot rack layouts. `UIController` sends build and management requests; `BuildingService` and `ActionService` validate them on the server. Servers must target an owner-controlled rack with an open panel and unoccupied slot; their saved parent rack/slot is restored and feeds directly into simulation. Purchases flow through `EconomyService`. `SimulationService` aggregates equipment stats through `PowerService`, `CoolingService`, and `NetworkService`; applies research/staff/event modifiers; evaluates contracts and bills operating expenses. DataService protects DataStore acquisition and requests with `pcall`, uses bounded retries, autosaves dirty profiles every 90 seconds, and flushes at exit/shutdown.
+`Bootstrap.server.lua` creates/validates remotes and initializes services. On join, `DataService` loads a versioned profile, `PlotService` assigns a private room, and `BuildingService` reconstructs saved equipment and six-slot rack layouts. Manual selection only creates a client preview; a separate world click submits an idempotent placement intent. The preview ray is scoped to the owned room/rack, and the server revalidates bounds, collision, ownership, rack slot, unlocks, limits, and price before creating equipment. `AutoBuildService` estimates a budget- and space-constrained server-facility plan, reserves the exact cost only after confirmation, then installs each step via `BuildingService` and reports progress; failed steps refund the unbuilt reservation. During construction, other building and management mutations are paused. Servers must target an owner-controlled rack with an open panel and unoccupied slot; their saved parent rack/slot is restored and feeds directly into simulation. Purchases flow through `EconomyService`. `SimulationService` aggregates equipment stats through `PowerService`, `CoolingService`, and `NetworkService`; applies research/staff/event modifiers; evaluates contracts and bills operating expenses. DataService protects DataStore acquisition and requests with `pcall`, uses bounded retries, autosaves dirty profiles every 90 seconds, and flushes at exit/shutdown.
 
 ## Service ownership
 
@@ -18,8 +18,9 @@
 |---|---|
 | `DataService` | Versioned profile defaults/sanitization, DataStore retries, dirty profile saves and session-only fallback |
 | `PlotService` | Individual plot assignment, spawn and cleanup |
-| `BuildingService` | Build/sell requests, catalog, position grid, ownership, overlap, limits, and restore |
-| `EconomyService` | Cash transactions, credit/debt, operating charge and reputation mutation |
+| `BuildingService` | Shared manual/automatic placement, catalog, position grid, ownership, overlap, limits, rack slots, and restore |
+| `AutoBuildService` | Server-generated facility estimates, budget reservation, staged installs, progress, and rollback of unbuilt cost |
+| `EconomyService` | Cash transactions, credit/debt, operating charge, rollback accounting and reputation mutation |
 | `PowerService` | Utility supply, generator capacity, UPS reserve and load throttling |
 | `CoolingService` | Equipment heat, cooling capacity and thermal performance modifier |
 | `NetworkService` | Network demand/capacity, utilization and latency |
@@ -29,7 +30,7 @@
 | `EventService` | Bounded temporary grid/heat/energy/market changes and event history |
 | `SimulationService` | 5-second state aggregation, 30-second billing/evaluation, shared UI state |
 | `ActionService` | Rate-limited routing for contracts, research, hiring, loans, repayments and sale |
-| `UIController` | Responsive interface, visual preview and feedback; does not own game state |
+| `UIController` | Responsive interface, preview-only selection, world-click placement, Auto Build estimate/confirmation/progress, and feedback; does not own game state |
 
 ## Data model
 

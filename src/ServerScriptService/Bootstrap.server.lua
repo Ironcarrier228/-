@@ -13,6 +13,7 @@ local ContractService = require(Services:WaitForChild("ContractService"))
 local EventService = require(Services:WaitForChild("EventService"))
 local ActionService = require(Services:WaitForChild("ActionService"))
 local SimulationService = require(Services:WaitForChild("SimulationService"))
+local AutoBuildService = require(Services:WaitForChild("AutoBuildService"))
 
 local remotes = ReplicatedStorage:FindFirstChild("DataCenterRemotes")
 if not remotes or not remotes:IsA("Folder") then
@@ -36,6 +37,10 @@ local placeRequest = getOrCreateRemote("RemoteFunction", "PlaceRequest") :: Remo
 local stateRequest = getOrCreateRemote("RemoteFunction", "StateRequest") :: RemoteFunction
 local actionRequest = getOrCreateRemote("RemoteFunction", "ActionRequest") :: RemoteFunction
 local feedbackEvent = getOrCreateRemote("RemoteEvent", "Feedback") :: RemoteEvent
+local placeRequestCache: {[number]: {[string]: {Ok: boolean, Message: string, ExpiresAt: number}}} = {}
+local autoBuildPreview = getOrCreateRemote("RemoteFunction", "AutoBuildPreview") :: RemoteFunction
+local autoBuildConfirm = getOrCreateRemote("RemoteFunction", "AutoBuildConfirm") :: RemoteFunction
+local autoBuildProgress = getOrCreateRemote("RemoteEvent", "AutoBuildProgress") :: RemoteEvent
 
 PlotService.Init()
 EconomyService.Init(DataService)
@@ -60,6 +65,16 @@ SimulationService.Init({
 	EventService = EventService,
 	DataService = DataService,
 })
+AutoBuildService.Init({
+	BuildingService = BuildingService,
+	EconomyService = EconomyService,
+	DataService = DataService,
+	ResearchService = ResearchService,
+	EmployeeService = EmployeeService,
+	SimulationService = SimulationService,
+	ProgressRemote = autoBuildProgress,
+	FeedbackRemote = feedbackEvent,
+})
 DataService.StartAutosave()
 SimulationService.Start()
 
@@ -74,8 +89,37 @@ local function setupPlayer(player: Player)
 	end
 end
 
-placeRequest.OnServerInvoke = function(player: Player, itemId: any, position: any, rotation: any, targetRack: any)
+placeRequest.OnServerInvoke = function(player: Player, itemId: any, position: any, rotation: any, targetRack: any, requestId: any)
+	if typeof(requestId) ~= "string" or #requestId < 16 or #requestId > 64 then
+		return false, "Invalid placement request token.", SimulationService.GetState(player)
+	end
+	local cache = placeRequestCache[player.UserId] or {}
+	placeRequestCache[player.UserId] = cache
+	for key, result in cache do if os.clock() > result.ExpiresAt then cache[key] = nil end end
+	local previous = cache[requestId]
+	if previous then return previous.Ok, previous.Message, SimulationService.GetState(player) end
 	local ok, message = BuildingService.Place(player, itemId, position, rotation, targetRack)
+	cache[requestId] = { Ok = ok, Message = tostring(message), ExpiresAt = os.clock() + 120 }
+	local count = 0
+	for _ in cache do count += 1 end
+	if count > 64 then
+		local oldestKey: string? = nil
+		local oldestTime: number? = nil
+		for key, result in cache do if not oldestTime or result.ExpiresAt < oldestTime then oldestKey, oldestTime = key, result.ExpiresAt end end
+		if oldestKey then cache[oldestKey] = nil end
+	end
+	local state = SimulationService.GetState(player)
+	feedbackEvent:FireClient(player, ok, message, state)
+	return ok, message, state
+end
+
+autoBuildPreview.OnServerInvoke = function(player: Player)
+	local result, reason = AutoBuildService.CreatePreview(player)
+	return result, reason
+end
+
+autoBuildConfirm.OnServerInvoke = function(player: Player, token: any)
+	local ok, message = AutoBuildService.Confirm(player, token)
 	local state = SimulationService.GetState(player)
 	feedbackEvent:FireClient(player, ok, message, state)
 	return ok, message, state
@@ -96,6 +140,8 @@ Players.PlayerAdded:Connect(function(player)
 	task.spawn(setupPlayer, player)
 end)
 Players.PlayerRemoving:Connect(function(player)
+	AutoBuildService.RemovePlayer(player)
+	placeRequestCache[player.UserId] = nil
 	DataService.SavePlayer(player)
 	PlotService.Release(player)
 	EconomyService.RemovePlayer(player)

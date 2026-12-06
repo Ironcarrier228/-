@@ -54,6 +54,16 @@ function EconomyService.Refund(player: Player, amount: number)
 	DataService.MarkDirty(player)
 end
 
+function EconomyService.RollbackSpend(player: Player, amount: number)
+	local profile = DataService.GetProfile(player)
+	if not profile or amount <= 0 then return end
+	profile.Cash += amount
+	profile.LifetimeExpenses = math.max(0, profile.LifetimeExpenses - amount)
+	intervalExpenses[player.UserId] = math.max(0, (intervalExpenses[player.UserId] or 0) - amount)
+	player:SetAttribute("Cash", profile.Cash)
+	DataService.MarkDirty(player)
+end
+
 function EconomyService.Credit(player: Player, amount: number)
 	local profile = DataService.GetProfile(player)
 	if not profile or amount <= 0 then return end

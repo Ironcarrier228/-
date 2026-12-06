@@ -16,6 +16,7 @@ function ActionService.Init(dependencies)
 end
 
 function ActionService.Handle(player: Player, action: any, payload: any)
+	if player:GetAttribute("AutoBuilding") == true then return false, "Management actions are paused while Auto Build runs." end
 	if typeof(action) ~= "string" then return false, "Invalid action." end
 	local now = os.clock()
 	if now - (lastAt[player.UserId] or 0) < 0.15 then return false, "Please wait before sending another management action." end
