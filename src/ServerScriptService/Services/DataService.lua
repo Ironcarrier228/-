@@ -9,7 +9,15 @@ local RETRIES = 3
 local profiles: {[number]: {[string]: any}} = {}
 local dirty: {[number]: boolean} = {}
 local persistent: {[number]: boolean} = {}
-local store = DataStoreService:GetDataStore(STORE_NAME)
+local store: any = nil
+local storeReady, storeOrError = pcall(function()
+	return DataStoreService:GetDataStore(STORE_NAME)
+end)
+if storeReady then
+	store = storeOrError
+else
+	warn("[DataService] DataStore is unavailable during startup; using safe session-only profiles: " .. tostring(storeOrError))
+end
 
 local function newProfile()
 	return {
@@ -48,24 +56,26 @@ function DataService.LoadPlayer(player: Player)
 	local key = "player_" .. tostring(player.UserId)
 	local loaded = nil
 	local readSucceeded = false
-	for attempt = 1, RETRIES do
-		local success, result = pcall(function()
-			return store:GetAsync(key)
-		end)
-		if success then
-			loaded = result
-			readSucceeded = true
-			break
+	if store then
+		for attempt = 1, RETRIES do
+			local success, result = pcall(function()
+				return store:GetAsync(key)
+			end)
+			if success then
+				loaded = result
+				readSucceeded = true
+				break
+			end
+			warn(string.format("[DataService] Load attempt %d failed for %s: %s", attempt, player.Name, tostring(result)))
+			task.wait(attempt)
 		end
-		warn(string.format("[DataService] Load attempt %d failed for %s: %s", attempt, player.Name, tostring(result)))
-		task.wait(attempt)
 	end
 	profiles[player.UserId] = sanitize(loaded)
 	persistent[player.UserId] = readSucceeded
 	dirty[player.UserId] = false
 	player:SetAttribute("Cash", profiles[player.UserId].Cash)
 	player:SetAttribute("Reputation", profiles[player.UserId].Reputation)
-	player:SetAttribute("PersistenceMode", if readSucceeded then "DataStore" else "Session only — enable Studio API Services")
+	player:SetAttribute("PersistenceMode", if readSucceeded then "DataStore" else "Session only — publish place and enable API Services")
 	if not readSucceeded then
 		warn("[DataService] Using session-only profile for " .. player.Name .. "; failed loads will never overwrite saved data.")
 	end
@@ -82,7 +92,7 @@ end
 function DataService.SavePlayer(player: Player)
 	local profile = profiles[player.UserId]
 	if not profile or not dirty[player.UserId] then return true end
-	if not persistent[player.UserId] then return true end
+	if not store or not persistent[player.UserId] then return true end
 	local key = "player_" .. tostring(player.UserId)
 	for attempt = 1, RETRIES do
 		local success, err = pcall(function()

@@ -106,6 +106,7 @@ function SimulationService.GetState(player: Player)
 		Capacity = math.floor(cpu),
 		PowerLoad = power.Load,
 		PowerCapacity = power.Capacity,
+		BackupCapacity = power.BackupCapacity,
 		PowerEfficiency = power.Efficiency,
 		PowerUtilization = power.Utilization,
 		CoolingLoad = cooling.Heat,

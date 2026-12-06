@@ -74,8 +74,8 @@ local function setupPlayer(player: Player)
 	end
 end
 
-placeRequest.OnServerInvoke = function(player: Player, itemId: any, position: any, rotation: any)
-	local ok, message = BuildingService.Place(player, itemId, position, rotation)
+placeRequest.OnServerInvoke = function(player: Player, itemId: any, position: any, rotation: any, targetRack: any)
+	local ok, message = BuildingService.Place(player, itemId, position, rotation, targetRack)
 	local state = SimulationService.GetState(player)
 	feedbackEvent:FireClient(player, ok, message, state)
 	return ok, message, state

@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
 local camera = workspace.CurrentCamera
@@ -101,10 +102,13 @@ local state: any = {}
 local selected: string? = nil
 local preview: Part? = nil
 local previewPosition: Vector3? = nil
+local previewRack: Model? = nil
+local previewSlot: number? = nil
 local rotation = 0
 local currentPage = "Dashboard"
 local sellMode = false
 local busy = false
+local inspectionText: string? = nil
 local plot: Model? = nil
 local plotFloor: BasePart? = nil
 local pageButtons: {[string]: TextButton} = {}
@@ -160,9 +164,25 @@ local function renderDashboard()
 	if state.PersistenceMode then addRow("Save mode  ·  " .. tostring(state.PersistenceMode), 42) end
 end
 
+local function freeRackSlot(rack: Model): number?
+	local count = rack:GetAttribute("RackSlotCount") or 6
+	local used = {}
+	for _, child in rack:GetChildren() do
+		if child:IsA("Model") then
+			local slot = child:GetAttribute("RackSlot")
+			if typeof(slot) == "number" then used[slot] = true end
+		end
+	end
+	for slot = 1, count do if not used[slot] then return slot end end
+	return nil
+end
+local function rackSlotPosition(rack: Model, slot: number): Vector3?
+	if not rack.PrimaryPart then return nil end
+	return (rack.PrimaryPart.CFrame * CFrame.new(0, -2.2 + (slot - 1) * 0.88, -0.12)).Position
+end
 local function renderBuild()
 	pageTitle.Text = "BUILD  /  SERVER ROOM"
-	pageHint.Text = "Select a catalog item, move the blue preview over your plot floor, rotate with R, then place. Tiered items need research."
+	pageHint.Text = if selected and Catalog.Items[selected] and Catalog.Items[selected].Kind == "Server" then "Target an open server rack slot. Open the rack panel with E first; tiered servers need research." else "Select an item, position the blue preview on your plot floor, rotate with R, then place. Tiered items need research."
 	local items = {}
 	for id, item in Catalog.Items do table.insert(items, { Id = id, Item = item }) end
 	table.sort(items, function(a, b) return (a.Item.Tier or 1) < (b.Item.Tier or 1) end)
@@ -178,11 +198,13 @@ local function renderBuild()
 		choose.Position = UDim2.new(1, -8, 0.5, 0)
 		choose.Activated:Connect(function()
 			selected = itemId
+			previewRack = nil
+			previewSlot = nil
 			sellMode = false
 			if preview then preview:Destroy() end
 			preview = Instance.new("Part")
 			preview.Name = "LocalBuildPreview"
-			preview.Size = item.Size
+			preview.Size = item.RackSize or item.Size
 			preview.Anchored = true
 			preview.CanCollide = false
 			preview.CanTouch = false
@@ -191,7 +213,8 @@ local function renderBuild()
 			preview.Color = C.Blue
 			preview.Transparency = 0.48
 			preview.Parent = workspace
-			setToast(item.Name .. " selected; preview placement on your room floor.", true)
+			pageHint.Text = if item.Kind == "Server" then "Select a server, point at an open rack slot, and press PLACE. Use E nearby to open the rack panel." else "Position the blue preview on your own room floor, rotate with R, then press PLACE."
+			setToast(if item.Kind == "Server" then item.Name .. " selected; target an open server rack slot." else item.Name .. " selected; preview placement on your room floor.", true)
 			updateView()
 		end)
 	end
@@ -271,6 +294,7 @@ local function renderInfrastructure()
 		"AUTOMATION  ·  Shortage throttles compute; contract checks are applied at the next 30-second billing cycle.",
 	}
 	for _, text in rows do addRow(text, 60) end
+	if inspectionText then addRow("INSPECTED EQUIPMENT\n" .. inspectionText, 90) end
 end
 local function renderSettings()
 	pageTitle.Text = "SETTINGS / EVENT LOG"
@@ -302,7 +326,7 @@ local pages = { "Dashboard", "Build", "Infrastructure", "Contracts", "Research",
 local function setPage(name: string)
 	currentPage = name
 	for pageName, b in pageButtons do b.BackgroundColor3 = if pageName == name then C.Blue else C.Panel2 end
-	if name ~= "Build" and preview then preview:Destroy(); preview = nil; selected = nil; previewPosition = nil end
+	if name ~= "Build" and preview then preview:Destroy(); preview = nil; selected = nil; previewPosition = nil; previewRack = nil; previewSlot = nil end
 	updateView()
 end
 for order, name in pages do
@@ -329,17 +353,18 @@ local function refreshState()
 	refreshPlot()
 end
 local function clearBuild()
-	selected, previewPosition, rotation, sellMode = nil, nil, 0, false
+	selected, previewPosition, previewRack, previewSlot, rotation, sellMode = nil, nil, nil, nil, 0, false
 	if preview then preview:Destroy(); preview = nil end
 	setToast("Build selection cleared.", true)
 	if currentPage == "Build" then updateView() end
 end
 local function placeSelected()
 	if busy then return end
-	if not selected or not previewPosition then setToast("Select equipment and point to your room floor.", false); return end
+	if not selected or not previewPosition then setToast("Select equipment and target a valid floor position or rack slot.", false); return end
+	if Catalog.Items[selected].Kind == "Server" and not previewRack then setToast("Select an open server rack slot first.", false); return end
 	busy = true
 	task.spawn(function()
-		local ok, success, message, newState = pcall(function() return placeRequest:InvokeServer(selected, previewPosition, rotation) end)
+		local ok, success, message, newState = pcall(function() return placeRequest:InvokeServer(selected, previewPosition, rotation, previewRack) end)
 		busy = false
 		if not ok then setToast("Server request failed; try again.", false); return end
 		setToast(tostring(message), success)
@@ -370,6 +395,21 @@ placeButton.Activated:Connect(placeSelected)
 hideButton.Activated:Connect(function() root.Visible = false; restoreButton.Visible = true end)
 restoreButton.Activated:Connect(function() root.Visible = true; restoreButton.Visible = false end)
 player:GetAttributeChangedSignal("PlotName"):Connect(refreshPlot)
+ProximityPromptService.PromptTriggered:Connect(function(prompt, playerWhoTriggered)
+	if playerWhoTriggered and playerWhoTriggered ~= player then return end
+	local model = prompt:FindFirstAncestorOfClass("Model")
+	if not model or model:GetAttribute("OwnerUserId") ~= player.UserId then return end
+	local itemId = model:GetAttribute("ItemId")
+	local item = Catalog.Items[itemId]
+	if not item then return end
+	local temp = model:GetAttribute("TemperatureC")
+	inspectionText = string.format("%s  ·  %s\nCPU %s CU  |  RAM %s GB  |  Storage %s GB\nPower %s W  |  Heat %s W  |  Network %s Mbps\nReliability %s%%  |  Temperature %s°C  |  Panel %s",
+		item.Name, tostring(item.Kind), tostring(item.CPU or 0), tostring(item.RAM or 0), tostring(item.Storage or 0),
+		tostring(item.Power or 0), tostring(item.Heat or 0), tostring(item.Network or item.NetworkCapacity or 0),
+		tostring(math.floor((item.Reliability or 1) * 100)), tostring(temp or "--"), tostring(model:GetAttribute("PanelOpen") and "OPEN" or "CLOSED"))
+	setPage("Infrastructure")
+	setToast("Equipment panel opened. Inspection telemetry refreshed.", true)
+end)
 feedbackEvent.OnClientEvent:Connect(function(success: boolean, message: string, newState: any)
 	setToast(message, success)
 	if typeof(newState) == "table" then state = newState; updateView() end
@@ -382,21 +422,50 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 and sellMode then sellTarget() end
 end)
 RunService.RenderStepped:Connect(function()
-	if not selected or not preview or not plotFloor or not plot then previewPosition = nil; return end
+	if not selected or not preview or not plotFloor or not plot then previewPosition = nil; previewRack = nil; previewSlot = nil; return end
+	local item = Catalog.Items[selected]
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { plotFloor }
+	params.FilterDescendantsInstances = if item.Kind == "Server" then { plot } else { plotFloor }
 	local ray = mouse.UnitRay
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-	if not hit then preview.Transparency = 1; previewPosition = nil; return end
-	local item = Catalog.Items[selected]
+	if not hit then preview.Transparency = 1; previewPosition = nil; previewRack = nil; previewSlot = nil; return end
+	if item.Kind == "Server" then
+		local ancestor: Instance? = hit.Instance
+		local rack: Model? = nil
+		while ancestor and ancestor ~= plot do
+			if ancestor:IsA("Model") and ancestor:GetAttribute("ItemId") == "Rack" then rack = ancestor; break end
+			ancestor = ancestor.Parent
+		end
+		local slot = rack and rack:GetAttribute("OwnerUserId") == player.UserId and freeRackSlot(rack) or nil
+		local slotPosition = if rack and slot then rackSlotPosition(rack, slot) else nil
+		if not rack or not slot or not slotPosition or not rack.PrimaryPart then
+			preview.Transparency = 1
+			previewPosition = nil
+			previewRack = nil
+			previewSlot = nil
+			return
+		end
+		preview.Size = item.RackSize or item.Size
+		preview.CFrame = rack.PrimaryPart.CFrame * CFrame.new(0, -2.2 + (slot - 1) * 0.88, -0.12)
+		preview.Color = if rack:GetAttribute("PanelOpen") then C.Blue else C.Red
+		preview.Transparency = 0.42
+		previewPosition = slotPosition
+		previewRack = rack
+		previewSlot = slot
+		return
+	end
+	previewRack = nil
+	previewSlot = nil
 	local originX, originZ = plot:GetAttribute("OriginX"), plot:GetAttribute("OriginZ")
 	if typeof(originX) ~= "number" or typeof(originZ) ~= "number" then return end
 	local grid = Catalog.GridSize
 	local x = math.floor((hit.Position.X - originX) / grid + 0.5) * grid + originX
 	local z = math.floor((hit.Position.Z - originZ) / grid + 0.5) * grid + originZ
 	local position = Vector3.new(x, 0.5 + item.Size.Y / 2, z)
+	preview.Size = item.Size
 	preview.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(rotation), 0)
+	preview.Color = C.Blue
 	preview.Transparency = 0.48
 	previewPosition = position
 end)

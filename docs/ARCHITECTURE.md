@@ -10,7 +10,7 @@
 
 ## Implemented flow
 
-`Bootstrap.server.lua` creates/validates remotes and initializes services. On join, `DataService` loads a versioned profile, `PlotService` assigns a private room, and `BuildingService` reconstructs saved equipment. `UIController` sends build and management requests; `BuildingService` and `ActionService` validate them on the server. Purchases flow through `EconomyService`. `SimulationService` aggregates equipment stats through `PowerService`, `CoolingService`, and `NetworkService`; applies research/staff/event modifiers; evaluates contracts and bills operating expenses. DataService autosaves dirty profiles every 90 seconds, retries writes, and flushes at exit/shutdown.
+`Bootstrap.server.lua` creates/validates remotes and initializes services. On join, `DataService` loads a versioned profile, `PlotService` assigns a private room, and `BuildingService` reconstructs saved equipment and six-slot rack layouts. `UIController` sends build and management requests; `BuildingService` and `ActionService` validate them on the server. Servers must target an owner-controlled rack with an open panel and unoccupied slot; their saved parent rack/slot is restored and feeds directly into simulation. Purchases flow through `EconomyService`. `SimulationService` aggregates equipment stats through `PowerService`, `CoolingService`, and `NetworkService`; applies research/staff/event modifiers; evaluates contracts and bills operating expenses. DataService protects DataStore acquisition and requests with `pcall`, uses bounded retries, autosaves dirty profiles every 90 seconds, and flushes at exit/shutdown.
 
 ## Service ownership
 

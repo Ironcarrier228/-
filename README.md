@@ -35,13 +35,15 @@ The server owns cash, item ownership, placement validation, save data, contract 
 2. In this folder, install the official Studio plugin: `./scripts/install-rojo-plugin.sh` (macOS/Linux) or `./scripts/install-rojo-plugin.ps1` (Windows PowerShell). Restart Studio if it was open. This installs the developer plugin locally; it is not an in-game object.
 3. From this folder run `rojo serve default.project.json`.
 4. Open a Baseplate in Studio, connect the Rojo plugin, then press **Play**.
-5. For persistent DataStore saves in Studio, publish a test experience and enable **Game Settings → Security → Enable Studio Access to API Services**. Without that setting, the game safely uses session-only data and will not write a failed-load default over saved data.
+5. For persistent DataStore saves in Studio, publish a test experience and enable **Game Settings → Security → Enable Studio Access to API Services**. `GetDataStore`, loads and saves are protected by `pcall`/bounded retries. If the place is unpublished or Studio API access is off, the game reports session-only mode, continues loading, and never writes a default profile over data it could not read.
 
 The Rojo project includes `default.project.json` at repository root. If Rojo says no project file was found, first `cd` to the folder containing that file, then explicitly run `rojo serve default.project.json`.
 
 ## Controls and management loop
 
 - Build: choose a catalog item, position the blue ghost over your plot floor, rotate with **R** or **ROTATE**, and press **PLACE**. On-screen controls are also available for touch.
+- Server installation: buy a rack, approach and open its front panel with **E**, then select a server and target one of the six open rack slots. The server installs as a child of that rack and contributes to the existing simulation. Racks with installed servers cannot be sold.
+- Equipment inspection: approach an owned rack/server/infrastructure unit and press **E** to open its service panel and see the item statistics in Infrastructure. Server temperature is shown above the unit and updates from the cooling simulation.
 - Sell: open Build, activate **SELL MODE**, target an item on your own plot, then press **SELL: TARGET** (or click the item). Sales return 55% of purchase cost.
 - Navigate Dashboard, Build, Infrastructure, Contracts, Research, Staff, Finance, and Settings/Event Log. **B** hides/shows the HUD.
 - Every player gets a private room. Starts with $5,000; plot build limit is 40 objects.
@@ -52,7 +54,7 @@ The Rojo project includes `default.project.json` at repository root. If Rojo say
 ## Manual test checklist
 
 1. Run a local Play session. Wait for the profile/plot to load; confirm the HUD shows plot, cash, and persistence mode.
-2. Place a rack and Entry Server. Confirm the model appears, cash is debited, counts and infrastructure telemetry update.
+2. Place a rack, approach it, press **E** to open its panel, then select an Entry Server and target an open slot. Confirm the server visibly installs inside the rack, cash is debited, and counts/telemetry update.
 3. Try overlapping equipment, building on another player's floor, and building outside the room. Server should reject each without charging.
 4. Accept the Small Business contract. Wait for a billing cycle; with enough power, cooling and network capacity it should pay. Try an undersized portfolio and confirm a service penalty/reputation change.
 5. Hire an employee and research Energy Efficiency / Enterprise Infrastructure. Confirm payroll and purchase prerequisites are enforced.
@@ -61,6 +63,12 @@ The Rojo project includes `default.project.json` at repository root. If Rojo say
 8. Use Studio's local multi-client test. Check each player gets a distinct plot and cannot manipulate or sell the other's objects.
 9. With API Services enabled, leave/rejoin and confirm items, balance, contracts, research and employees restore. Without API Services, session-only mode is expected.
 10. Test the HUD at a narrow mobile viewport, including open/close, tab navigation, placement, and sale controls.
+
+## Generated 3D scene and asset audit
+
+At runtime, `PlotService` generates the raised industrial floor, aisle markings, secure sliding entrance, lighting, overhead cable trays, CRAC cooling units and switchboard. Purchased racks are detailed with rails, louvers, six working server slots and proximity interactions. Server temperature is shown on a live readout. See `docs/ENVIRONMENT.md` for layout, controls, asset provenance, and the `203785492` search result. The ID is not referenced by scripts or project data, so no guessed asset replacement was made.
+
+No outside reference photos or Toolbox meshes were imported in this change; the workspace's available network access does not permit retrieving Unsplash/Pexels/Wikimedia pages. The scene is original procedural geometry, not a photo pasted onto a surface.
 
 ## Scope notes
 
