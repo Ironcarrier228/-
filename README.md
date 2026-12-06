@@ -1,60 +1,67 @@
-# DATACENTER TYCOON — Phase 01
+# DATACENTER TYCOON
 
-A Roblox/Luau project for the first playable slice: each player gets a private starter server room, a validated grid-placement system, purchasable server racks and entry servers, and a live management HUD.
+Roblox/Luau management simulator. The current build now connects the core management loop: private plots, authoritative construction and sales, persistent profiles, power/cooling/network calculations, contracts and recurring billing, research, employees, credit, and bounded random events.
 
-## Project architecture
+## Architecture
 
 ```text
-ReplicatedStorage/Shared/BuildCatalog.lua      Shared item display metadata and grid size
-ServerScriptService/Bootstrap.server.lua       Creates remotes and wires server services
-ServerScriptService/Services/PlotService.lua   Creates/assigns/releases individual starter plots
-ServerScriptService/Services/EconomyService.lua Server-owned starting cash and purchases
-ServerScriptService/Services/BuildingService.lua Grid, bounds, overlap, ownership and purchase validation
-StarterPlayer/StarterPlayerScripts/UIController.client.lua  HUD, build controls and local placement preview
-docs/ARCHITECTURE.md                           System boundaries and staged expansion plan
-default.project.json                            Rojo DataModel mapping
+default.project.json                              Rojo DataModel mapping
+src/ReplicatedStorage/Shared/BuildCatalog.lua   Replicated catalogue / item stats
+src/ServerScriptService/Bootstrap.server.lua    Server boot, remotes, player lifecycle
+src/ServerScriptService/Services/
+  DataService.lua          Versioned DataStore profile, retries, dirty autosave, exit flush
+  PlotService.lua          Individual room assignment and player spawn
+  EconomyService.lua       Server cash, spending, debt, billing
+  BuildingService.lua      Grid placement, catalog, ownership, persistence and selling
+  PowerService.lua         Grid/generator/UPS capacity and power throttling
+  CoolingService.lua       Heat/cooling and temperature penalty
+  NetworkService.lua       Demand, capacity and latency
+  ContractService.lua      Virtual client offers, acceptance, performance, penalties/revenue
+  ResearchService.lua      Prerequisites, technology unlocks and effects
+  EmployeeService.lua      Hiring, payroll and operational bonuses
+  EventService.lua         Temporary utility/heat/market events and history
+  SimulationService.lua    Five-second telemetry and 30-second economic billing
+  ActionService.lua        Server-side routing and validation for management actions
+src/StarterPlayer/StarterPlayerScripts/UIController.client.lua  Responsive operations UI
+scripts/install-rojo-plugin.ps1 / .sh            Local Rojo Studio plugin installation helpers
+docs/ARCHITECTURE.md                             Boundaries and expansion plan
 ```
 
-**The server is authoritative** for cash, ownership, build limits, catalog IDs, grid snapping, room bounds, overlap checks, and object creation. The client only renders the selection preview and sends a placement request. Starting cash is intentionally session-only in Phase 01; persistence is planned for a later phase.
+The server owns cash, item ownership, placement validation, save data, contract performance, research, staff, and simulation. The client sends requests and renders the UI/placement preview; it never decides costs or successful placement.
 
-## Run it in Roblox Studio
+## Studio setup
 
-### With Rojo (recommended)
+1. Install Roblox Studio and the [Rojo CLI](https://rojo.space/docs/v7/getting-started/installation/).
+2. In this folder, install the official Studio plugin: `./scripts/install-rojo-plugin.sh` (macOS/Linux) or `./scripts/install-rojo-plugin.ps1` (Windows PowerShell). Restart Studio if it was open. This installs the developer plugin locally; it is not an in-game object.
+3. From this folder run `rojo serve default.project.json`.
+4. Open a Baseplate in Studio, connect the Rojo plugin, then press **Play**.
+5. For persistent DataStore saves in Studio, publish a test experience and enable **Game Settings → Security → Enable Studio Access to API Services**. Without that setting, the game safely uses session-only data and will not write a failed-load default over saved data.
 
-1. Install Roblox Studio and the [Rojo CLI](https://rojo.space/docs/v7/getting-started/installation/) on your computer.
-2. Install the official Rojo Studio plugin from this project folder: macOS/Linux: `./scripts/install-rojo-plugin.sh`; Windows PowerShell: `./scripts/install-rojo-plugin.ps1`. This runs `rojo plugin install`. Restart Studio if it was already open.
-3. Open a terminal in this project folder and run `rojo serve`.
-4. In Roblox Studio, open a new Baseplate experience and connect the **Rojo** plugin to the running project.
-5. Press **Play** (not Run). The scripts create four starter plots and assign one to each joining player.
+The Rojo project includes `default.project.json` at repository root. If Rojo says no project file was found, first `cd` to the folder containing that file, then explicitly run `rojo serve default.project.json`.
 
-The Rojo plugin is a Studio-side development tool, not an in-game object, so it is installed into your local Roblox Studio rather than bundled into the published experience. The helper scripts in `scripts/` automate that install step; the Rojo CLI must already be installed.
+## Controls and management loop
 
-### Without Rojo
-
-Create the hierarchy shown above in Explorer and paste each `.lua` file into the matching Script/ModuleScript/LocalScript. Set `Bootstrap.server.lua` as a Script under ServerScriptService and `UIController.client.lua` as a LocalScript under StarterPlayerScripts. Keep `BuildCatalog` as a ModuleScript in `ReplicatedStorage/Shared`. The server creates `DataCenterRemotes` automatically.
-
-## Phase 01 controls
-
-- **Choose Server rack ($500)** or **Entry server ($750)** in the Build panel.
-- Move the cursor over your own room floor; the blue translucent block is the placement preview.
-- Press **R** or **ROTATE** to rotate in 90° increments.
-- Use **PLACE** to purchase and install, or **CANCEL** to leave build mode.
-- Press **B** to hide/show the panel. The interface also exposes touch-friendly buttons.
-- Each player starts with **$5,000** and can place up to **40** objects per session.
-
-Placement is snapped to a 2-stud grid. Purchases fail with an explicit message when funds are insufficient, the location is outside the room, the location is occupied, or the server-side limit is reached. Leaving releases the plot and clears its Phase 01 objects. Rejoining starts a fresh session until DataStore support is implemented.
+- Build: choose a catalog item, position the blue ghost over your plot floor, rotate with **R** or **ROTATE**, and press **PLACE**. On-screen controls are also available for touch.
+- Sell: open Build, activate **SELL MODE**, target an item on your own plot, then press **SELL: TARGET** (or click the item). Sales return 55% of purchase cost.
+- Navigate Dashboard, Build, Infrastructure, Contracts, Research, Staff, Finance, and Settings/Event Log. **B** hides/shows the HUD.
+- Every player gets a private room. Starts with $5,000; plot build limit is 40 objects.
+- Server simulation updates every 5 seconds. A contract pays only after each 30-second service check meets its CPU, RAM, storage, bandwidth, reliability and availability requirements. Power/thermal/network shortfalls throttle effective capacity; service failures trigger penalties and lower reputation.
+- Equipment in the build catalogue includes six server tiers, racks, generators, UPS, precision/liquid cooling, routers, switches and fiber links. Research gates advanced equipment. Six specialist roles have salary and effects.
+- Events temporarily affect grid capacity, ambient temperature, energy prices or contract revenue. Events are logged and bounded; they do not destroy player objects.
 
 ## Manual test checklist
 
-1. Start a Studio Play session. Confirm you spawn inside a room and the header shows your plot name.
-2. Place one rack and one entry server. Confirm the room gets visible objects and the HUD updates counts and cash.
-3. Attempt another purchase after spending down cash (or temporarily lower `STARTING_CASH` in EconomyService). Confirm it is rejected and cash does not go negative.
-4. Try placing outside the walls and directly on top of another object. Confirm both are rejected without charging.
-5. Rotate an item and place it on a free grid square; confirm it aligns to the grid.
-6. Use **Cancel**, **B**, and the rotation/place controls. Test in a mobile emulator at a narrow viewport.
-7. Start a local multi-client test with two players. Confirm each gets a distinct plot and cannot build on the other player's plot. A fifth simultaneous player should receive an all-plots-occupied message.
-8. Stop and restart the session. Confirm plots reset (expected in Phase 01; persistence is not implemented yet).
+1. Run a local Play session. Wait for the profile/plot to load; confirm the HUD shows plot, cash, and persistence mode.
+2. Place a rack and Entry Server. Confirm the model appears, cash is debited, counts and infrastructure telemetry update.
+3. Try overlapping equipment, building on another player's floor, and building outside the room. Server should reject each without charging.
+4. Accept the Small Business contract. Wait for a billing cycle; with enough power, cooling and network capacity it should pay. Try an undersized portfolio and confirm a service penalty/reputation change.
+5. Hire an employee and research Energy Efficiency / Enterprise Infrastructure. Confirm payroll and purchase prerequisites are enforced.
+6. Add a cooling unit, generator, router and higher-tier servers. Confirm power, temperature, throughput, network capacity and contract status respond to the build changes.
+7. Use Finance to borrow/repay, sell a placed item, and wait for a bounded event. Confirm all actions give feedback.
+8. Use Studio's local multi-client test. Check each player gets a distinct plot and cannot manipulate or sell the other's objects.
+9. With API Services enabled, leave/rejoin and confirm items, balance, contracts, research and employees restore. Without API Services, session-only mode is expected.
+10. Test the HUD at a narrow mobile viewport, including open/close, tab navigation, placement, and sale controls.
 
-## Current scope and exclusions
+## Scope notes
 
-This is the requested first playable milestone, not the full tycoon simulation. It includes plots, visible room shells, placement preview/rotation/grid, server racks, entry servers, server-side purchase validation, cash, basic live statistics, and desktop/mobile-friendly controls. Power, cooling, networking, contracts/revenue, research, staff, events, selling, and DataStore persistence are deliberately deferred rather than represented by fake controls or fake dashboard values.
+This is an integrated playable foundation for the requested systems, not a finished commercial experience. The service loop, telemetry, contracts, staff, research, events, transactions and saving are functional. Deliberately still needed for production are room/land expansion, physical cable routing and interactive room layouts, per-server fault/repair procedures, cold/hot-aisle visuals, graph history, global leaderboards, shared-capacity/multi-player contracts, sophisticated plot session locking, content assets/audio, exploit/load profiling and automated Studio playtests. These are identified in `docs/ARCHITECTURE.md`; there are no fake navigation buttons for them.

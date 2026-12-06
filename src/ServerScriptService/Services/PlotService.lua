@@ -81,8 +81,11 @@ local function buildPlot(index: number): Model
 end
 
 function PlotService.Init()
-	plotFolder = workspace:FindFirstChild("DataCenterPlots") as Folder
-	if not plotFolder then
+	local existing = workspace:FindFirstChild("DataCenterPlots")
+	if existing and existing:IsA("Folder") then
+		plotFolder = existing
+	else
+		if existing then existing:Destroy() end
 		plotFolder = Instance.new("Folder")
 		plotFolder.Name = "DataCenterPlots"
 		plotFolder.Parent = workspace
@@ -101,7 +104,11 @@ function PlotService.GetPlot(player: Player): Model?
 end
 
 function PlotService.GetPlotFolder(plot: Model): Folder?
-	return plot:FindFirstChild("PlacedItems") as Folder?
+	local folder = plot:FindFirstChild("PlacedItems")
+	if folder and folder:IsA("Folder") then
+		return folder
+	end
+	return nil
 end
 
 local function updateSign(plot: Model, text: string)
